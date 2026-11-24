@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import type { Compte } from '@/lib/types'
 import { estAdminOuDeveloppeur } from '@/lib/acces'
 import { braceletsEvenement, couleurTexte, LIBELLES_BRACELETS, type TypeBracelet } from '@/lib/bracelets'
+import CameraScanner from './CameraScanner'
 
 interface Props {
   compte: Compte
@@ -31,6 +32,8 @@ export default function ScanInterface({ compte, evenement, ville, evenements }: 
   const [billetsRecherche, setBilletsRecherche] = useState<any[]>([])
   const [statsVilles, setStatsVilles] = useState<{ nom: string; count: number }[]>([])
   const voitToutLeScanner = estAdminOuDeveloppeur(compte.role)
+  const [cameraOuverte, setCameraOuverte] = useState(false)
+  const [scanSource, setScanSource] = useState<'camera' | 'autre'>('autre')
 
   const evenementActif = evenement ?? evenements?.find(e => e.id === evenementChoisi)
   const villeActive = ville ?? evenementActif?.villes?.find((v: any) => v.id === villeChoisie)
@@ -80,10 +83,11 @@ export default function ScanInterface({ compte, evenement, ville, evenements }: 
     }
   }
 
-  async function scanner(tokenScan: string) {
+  async function scanner(tokenScan: string, depuisCamera = false) {
     if (!tokenScan.trim()) return
     setChargement(true)
-    setResultat(null)
+    // Caméra : l'ancien résultat reste affiché jusqu'à l'arrivée du nouveau (pas de clignotement)
+    if (!depuisCamera) setResultat(null)
     setBilletsRecherche([])
 
     const res = await fetch('/api/scan', {
@@ -111,8 +115,18 @@ export default function ScanInterface({ compte, evenement, ville, evenements }: 
       couleur: typeResultat === 'succes' && data.couleur ? data.couleur : getCouleurResultat(data.couleurResultat, typeResultat),
     })
 
+    // Vibration : une courte si le billet est valide, trois si problème (déjà scanné, invalide...)
+    try { navigator.vibrate?.(typeResultat === 'succes' ? 150 : [120, 80, 120, 80, 120]) } catch { /* non supporté */ }
+
     setToken('')
     setChargement(false)
+  }
+
+  // Lecture par la caméra : même vérification que le lecteur externe
+  function scanCamera(tokenLu: string) {
+    if (chargement) return
+    setScanSource('camera')
+    scanner(tokenLu, true)
   }
 
   async function rechercherManuel() {
@@ -210,10 +224,19 @@ export default function ScanInterface({ compte, evenement, ville, evenements }: 
         </div>
       )}
 
-      {/* Résultat du scan */}
+      {/* Scanner avec la caméra du cellulaire */}
+      {!cameraOuverte ? (
+        <button onClick={() => { setCameraOuverte(true); setResultat(null); setBilletsRecherche([]) }} className="w-full py-4 rounded-2xl text-white font-bold text-lg shadow" style={{ backgroundColor: '#C9A84C' }}>
+          📷 Scanner avec la caméra
+        </button>
+      ) : (
+        <CameraScanner onScan={scanCamera} occupe={chargement} compact={!!resultat && scanSource === 'camera'} onFermer={() => setCameraOuverte(false)} />
+      )}
+
+      {/* Résultat du scan (reste affiché jusqu'au billet suivant) */}
       {resultat && (
-        <div className="rounded-2xl p-6 text-center" style={{ backgroundColor: resultat.couleur, color: couleurTexte(resultat.couleur), border: '1px solid #CCCCCC' }}>
-          <p className="font-bold text-2xl">{resultat.message}</p>
+        <div className={`rounded-2xl text-center ${cameraOuverte ? 'p-8' : 'p-6'}`} style={{ backgroundColor: resultat.couleur, color: couleurTexte(resultat.couleur), border: '1px solid #CCCCCC' }}>
+          <p className={`font-bold ${cameraOuverte ? 'text-3xl' : 'text-2xl'}`}>{resultat.message}</p>
           {resultat.bracelet && <p className="font-bold text-3xl mt-3 uppercase">🎗️ Bracelet {resultat.bracelet}</p>}
           {resultat.sousTitre && <p className="text-base mt-2 opacity-90 font-medium">{resultat.sousTitre}</p>}
         </div>
@@ -248,14 +271,14 @@ export default function ScanInterface({ compte, evenement, ville, evenements }: 
 
       {/* Scan QR */}
       <div className="bg-white rounded-2xl shadow p-4">
-        <label className="block text-sm font-medium mb-2" style={{ color: '#1A2535' }}>Scanner un QR code</label>
+        <label className="block text-sm font-medium mb-2" style={{ color: '#1A2535' }}>Lecteur QR externe ou saisie du code</label>
         <div className="flex gap-2">
-          <input className="flex-1 min-w-0 border rounded-lg px-4 py-2.5 text-sm outline-none" style={{ borderColor: '#E0E0E0' }} placeholder="Token du billet..." value={token} onChange={e => setToken(e.target.value)} onKeyDown={e => e.key === 'Enter' && scanner(token)} autoFocus />
-          <button onClick={() => scanner(token)} disabled={chargement || !token.trim()} className="flex-shrink-0 px-4 py-2.5 rounded-lg text-white font-medium text-sm disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
+          <input className="flex-1 min-w-0 border rounded-lg px-4 py-2.5 text-sm outline-none" style={{ borderColor: '#E0E0E0' }} placeholder="Token du billet..." value={token} onChange={e => setToken(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { setScanSource('autre'); scanner(token) } }} autoFocus={!cameraOuverte} />
+          <button onClick={() => { setScanSource('autre'); scanner(token) }} disabled={chargement || !token.trim()} className="flex-shrink-0 px-4 py-2.5 rounded-lg text-white font-medium text-sm disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
             {chargement ? '...' : 'Scanner'}
           </button>
         </div>
-        <p className="text-xs mt-2" style={{ color: '#999999' }}>Pointez un lecteur QR ou entrez le token manuellement.</p>
+        <p className="text-xs mt-2" style={{ color: '#999999' }}>Pour un lecteur QR branché au téléphone, ou pour entrer le code à la main.</p>
       </div>
 
       {/* Recherche manuelle */}
