@@ -7,8 +7,9 @@ Plateforme web privée full-stack pour la gestion des événements, billets, mem
 - **Client :** Famille Germain – Yager Group
 - **Développeur :** Mario
 - **GitHub :** Org `ACCESLYBERTECH`, repo `famille-germain` (public)
-- **Production :** https://famille-germain.vercel.app
-- **Domaine acheté :** acceslybertech.com (hébergé WHC — à configurer en dernière étape)
+- **Production :** **https://www.acceslybertech.com** (en ligne depuis le 23 nov. 2026 ; `acceslybertech.com` redirige vers le www)
+- **Adresse Vercel (toujours active, pour tests) :** https://famille-germain.vercel.app
+- **Domaine :** acceslybertech.com — zone DNS chez WHC (cPanel → Zone Editor)
 
 ---
 
@@ -17,7 +18,8 @@ Plateforme web privée full-stack pour la gestion des événements, billets, mem
 - **Base de données :** Supabase (Auth + PostgreSQL + Storage)
 - **Paiements :** Stripe (deux comptes séparés : billets + banquets)
 - **Emails :** Resend (domaine acceslybertech.com vérifié dans WHC DNS)
-- **Déploiement :** Vercel (Hobby plan, repo public)
+- **Déploiement :** Vercel **Pro**
+- **Abonnements (depuis le 23 nov. 2026) :** Vercel Pro (20 $ US/mois), Supabase Pro (25 $ US/mois), Resend Pro Transactional (20 $ US/mois, pas de limite de 100/jour) — GitHub reste gratuit
 - **IDE :** VS Code avec terminal intégré, Windows
 
 ---
@@ -92,6 +94,7 @@ numero_amway, date_inscription_amway, adresse, ville, province,
 pays, code_postal, telephone, leader_id, statut,
 periode_sf_debut, periode_sf_fin, consentement_communications,
 groupe, photo_url, visible_inscription BOOLEAN DEFAULT true,
+acces_leadership BOOLEAN NOT NULL DEFAULT false,  -- PCI autorisé aux conférences Leadership
 created_at
 -- statut : 'en_attente'|'actif'|'inactif'|'refuse'
 ```
@@ -99,7 +102,7 @@ created_at
 ### evenements
 ```sql
 id UUID, nom, description, date_debut, date_fin, lieu,
-acces ('public'|'platine'), a_billets, a_banquet,
+acces ('public'|'leadership'), a_billets, a_banquet,  -- CHECK (acces IN ('public','leadership'))
 stripe_account ('principal'|'banquet'), statut, created_at,
 a_reconnaissances BOOLEAN DEFAULT false, reconnaissances_date_limite DATE
 ```
@@ -380,7 +383,9 @@ sql/                                    — Scripts SQL exécutés dans Supabase
 
 ### QR Codes & Scan
 - QR code unique par billet (`qr_code_token`)
-- Scanner portier avec étape de confirmation obligatoire
+- **📷 Scanner avec la caméra du cellulaire** (`src/app/scan/CameraScanner.tsx`, librairie `qr-scanner`, iPhone + Android, https obligatoire) : caméra arrière, lecture **en continu** (billets l'un derrière l'autre), même billet ignoré 10 s, résultat affiché **jusqu'au billet suivant**, **vibration seulement** (1 courte = valide, 3 = problème), lampe de poche si disponible
+- Lecteur QR externe / saisie du code toujours disponible
+- Scanner portier avec étape de confirmation obligatoire (recherche par nom)
 - Recherche manuelle par nom
 - 3 couleurs de résultat pour banquet
 - Légende bracelets si événement avec banquet
@@ -459,11 +464,13 @@ sql/                                    — Scripts SQL exécutés dans Supabase
   - Rapport par conférence : résumé, **sur place = total par salle et par reconnaissance** (+ détail par leader), virtuel classé par reconnaissance, « Autre » à la fin
   - ⚠️ Doublons signalés (même numéro de PCI inscrit par deux organisations — possible seulement par l'écriture à la main)
   - **Feuilles de scène** : une par salle (ou toutes), page imprimable `/admin/reconnaissances/scene` (Lettre portrait, gros caractères) → Imprimer / Enregistrer en PDF ; pour chaque reconnaissance : « Sur place : X » puis les noms en virtuel (ville, province, pays) ou **AUCUN** ; une personne n'est nommée qu'une fois ; date d'impression en bas
+  - Sous chaque nom en virtuel : **« LEADERS : MARIO HÉBERT ET NATHALIE CHARBONNEAU »** = le leader programmé dans **la fiche** de la personne (trouvée par compte ou numéro de PCI) ; sans fiche → le leader qui l'a inscrite ; leader du haut → pas de ligne
 - **Leader — Platines et plus → 🏆 Reconnaissances** :
   - **Virtuel** (nommés dans toutes les salles) : une fiche par personne ; recherche dans ses PCI actifs **et lui-même** (remplissage auto du nom, co-PCI, numéro de PCI, ville, province, pays) ; écriture à la main = bouée de sauvetage seulement
-  - **Sur place** : un nombre par salle et par reconnaissance (« sur place », jamais « présentiel »)
+  - **Sur place** : un nombre par salle et par reconnaissance (« sur place », jamais « présentiel ») — **seulement ses propres PCI (leader immédiat)**
   - Modifiable jusqu'à la date limite, ensuite verrouillé
   - Hiérarchie comme les billets : entrées des leaders en dessous en lecture seule 🔒, **classées en arbre** (« équipe de… »)
+  - **Entrées du leader AU-DESSUS** pour des gens de son équipe (lui compris) : visibles en lecture seule, section « 👑 Déjà entrées par votre leader », étiquette « 👑 Entré par Constantin » ; bloque le doublon (« déjà inscrite par votre leader … ») à l'écran et au serveur (`entreesDesLeadersDuHaut`, `leadersAuDessus`) ; jamais les autres entrées du leader du haut
   - **Doublons bloqués par le NUMÉRO DE PCI** (jamais par le nom : deux Julie Tremblay peuvent exister), seulement dans sa propre organisation : fiche existante rouverte, ou bloqué avec le nom du leader en dessous ; rien n'est révélé entre organisations
 - Code : `src/lib/reconnaissances.ts`, `src/lib/reconnaissancesServeur.ts`, `src/lib/rapportReconnaissances.ts`, `src/app/api/reconnaissances/virtuel` et `sur-place`
 
@@ -566,14 +573,20 @@ const publicRoutes = [
 ## Déploiement production
 
 ### Vercel
-- URL : https://famille-germain.vercel.app
-- Plan : Hobby (repo public — obligatoire pour Hobby)
+- Domaine principal : **www.acceslybertech.com** (Production) ; `acceslybertech.com` → 308 vers www ; famille-germain.vercel.app reste actif
+- Plan : **Pro** (seuls les commits d'un membre de l'équipe Vercel déclenchent un déploiement)
 - Auto-deploy sur `git push` vers `main`
-- Variables d'environnement configurées dans Vercel dashboard
+- `NEXT_PUBLIC_APP_URL` = `https://www.acceslybertech.com` (type **Config**, pas Secret — une variable `NEXT_PUBLIC_` ne peut pas être Secret) ; tout changement exige un **Redeploy**
 
-### Supabase
-- Site URL : https://famille-germain.vercel.app
-- Redirect URLs : https://famille-germain.vercel.app/**
+### Supabase (projet ACCESLYBERTECH / famille-germain — ⚠️ ne pas confondre avec Courtier Horizon)
+- Site URL : https://www.acceslybertech.com
+- Redirect URLs : `https://www.acceslybertech.com/**`, `https://acceslybertech.com/**`, `https://famille-germain.vercel.app/**`, localhost
+
+### DNS chez WHC (zone acceslybertech.com)
+- `acceslybertech.com` **A** → `216.150.1.1` (Vercel) · `www` **CNAME** → `73a7850b40fb0751.vercel-dns-017.com` (Vercel)
+- **Courriels restent chez WHC** : `mail.acceslybertech.com` **A** → `173.209.53.234` ; **MX** → `mail.acceslybertech.com` (avant : MX vers le domaine lui-même → aurait suivi le site chez Vercel)
+- Ne jamais toucher : webmail/cpanel/whm/ftp (A WHC), TXT spf/_dmarc/default._domainkey, `resend._domainkey` + `send` (MX/TXT Resend), `_acme-challenge`, `_cpanel-dcv`
+- Applications courriel : serveur entrant/sortant = `mail.acceslybertech.com`
 
 ### Commande déploiement
 ```bash
@@ -585,9 +598,13 @@ git push
 
 ---
 
-## 🚦 Prochaine étape — Préparer les tests LIVE avec les leaders
+## ✅ Mise en ligne sur acceslybertech.com — FAITE le 23 nov. 2026
 
-**Décision de Mario (30 oct. 2026) : le domaine passe en premier. Stripe reste en mode TEST pendant les tests.**
+Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configuration, abonnements Pro : faits. Testé OK : cadenas, connexion, courriel test, mot de passe oublié, achat test + confirmation + facture, courriels WHC, scanner caméra. **Stripe reste en mode TEST.** Le site n'utilise **pas** de webhooks Stripe (billets créés à la page de confirmation) → rien à changer chez Stripe.
+
+**Avant les vraies ventes :** Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy.
+
+<details><summary>Plan d'origine (archivé)</summary>
 
 1. **Domaine acceslybertech.com → Vercel**
    - Vercel : Settings → Domains → ajouter `acceslybertech.com` et `www.acceslybertech.com`
@@ -601,6 +618,8 @@ git push
 7. **Comptes leaders** : vérifier rôles, groupes et hiérarchie (chaque leader ne voit que son groupe)
 8. À prévoir avant les vraies ventes : Stripe en mode réel (clés live + webhooks live), Vercel Pro (Hobby = non commercial)
 
+</details>
+
 ## À faire (liste — non urgent)
 
 1. **Rapport financier détaillé événement** — détails à confirmer avec les admins
@@ -611,13 +630,25 @@ git push
 ### Notés / reportés
 - Bouton Effacer un portier (reporté — Désactiver suffit)
 - Lien « Se désabonner » en un clic dans le courriel promo (actuellement : via page Contact)
-- Vercel Hobby = usage non commercial → probablement plan Pro avant le lancement à tous les PCI
-- Supabase gratuit : 1 Go stockage, 5 Go bande passante/mois (surveiller avec les audios)
+- Afficher dans Marketing les envois refusés par Resend (aujourd'hui : erreur silencieuse) — proposé, reporté par Mario
+- Arrêt automatique des ventes (à la fin de l'événement ou à une date « Fin des ventes ») — proposé ; aujourd'hui l'admin clique Désactiver
+- Ménage contrôlé des dépendances (`npm audit` : 19 avertissements, surtout outils/xlsx) — ne **jamais** lancer `npm audit fix --force`
 - Documents Platine confidentiels : si certains ne doivent jamais sortir du groupe, prévoir des liens qui expirent (bucket privé)
 - Reconnaissances : permettre à l'admin de corriger ou retirer une entrée directement dans le rapport (aujourd'hui : via le leader)
 
 ### Terminés (Session 7)
 - Rôle développeur · RLS durcies · Statut Actif/Inactif + refusé · Rapport banquets (imprimer/envoyer) · Correction allergies · Bracelets par événement · Correction villes dupliquées · Filtre Groupe · Page Audios · Courriels professionnels + mot de passe oublié en français · Courriel promo · Nom complet + co-PCI dans la navbar · Unicité courriel / numéro Amway · Responsive complet (cellulaire et tablette) · Bouton Partager (documents Platine+) · Image bannière Marketing · Yager Group en priorité · Sous-groupes des leaders · Mes factures + PDF joint aux courriels · Carrousel (liens faciles, bouton, dates, cacher, 16:9 fixe) · Reconnaissances sur scène (saisie, rapport, feuilles de scène) · CSV admin retiré, CSV leaders en points-virgules · Nouvelle facture (une par achat, TPS/TVQ, adresse) · Rapport PDF des leaders (aperçu, téléchargement, envoi) · Tri date d'achat · Courriels : en-tête côte à côte + description promo lisible
+
+### Terminés (Session 8 — nov. 2026)
+- Ménage de la base avant la formation des leaders (événements inactifs + billets/reconnaissances/campagnes liés)
+- Accueil : « Bonjour, Didier et Marguerite » (deux prénoms si co-PCI) ; plus de diapo « Votre leader » pour le leader du haut (ni diapo vide)
+- **Conférences LEADERSHIP** (remplace « Platine+ seulement ») : badge 👑 ; accès = tous les leaders + PCI avec la case **« 👑 Accès Leadership »** (`comptes.acces_leadership`) cochée par l'admin (Gestion PCI) ou par **n'importe quel leader au-dessus** dans l'arbre (Profils PCI, une fiche ou plusieurs d'un coup — `/api/leader/acces-leadership`) ; billet déjà acheté reste valide si l'accès est retiré ; même règle sans frais ; `src/lib/leadership.ts`
+- Sécurité : accès vérifié aussi **à l'achat** (lien direct refusé) ; promo Marketing d'une conférence Leadership envoyée seulement aux autorisés ; **sans frais calculé par le serveur** (plus jamais pris du navigateur)
+- **Paliers de prix** : « Prix augmente le … » = fin du palier **en cours** ; toutes les comparaisons à l'**heure du Québec** (`src/lib/heureQuebec.ts`) — avant, le prix changeait 5 h trop tôt. Un palier = prix valide **jusqu'à** sa date ; après le dernier, le prix reste (l'événement reste en vente jusqu'à Désactiver)
+- Admin événements : le prochain à l'horaire en premier, les terminés à la fin
+- Reconnaissances : entrées du leader du haut visibles pour l'équipe (anti-doublon) + leaders sur la feuille de scène
+- Mise en ligne sur **www.acceslybertech.com** + abonnements Pro (Vercel, Supabase, Resend)
+- **Scanner caméra** du cellulaire pour les portiers
 
 ---
 
@@ -628,6 +659,8 @@ git push
 - Commits descriptifs après chaque groupe logique de features
 - Mario travaille sur Windows, VS Code, terminal intégré
 - GitHub auth via personal access token (classic, repo scope)
+- En local, si une page existante donne 404 : arrêter le serveur, `Remove-Item -Recurse -Force .next`, relancer `npm run dev` (cache Turbopack)
+- `GET /sw.js 404` en local = service worker de Courtier Horizon (même localhost:3000) — sans effet ; au besoin F12 → Application → Service workers → Unregister
 
 ---
 
@@ -637,4 +670,4 @@ git push
 
 ---
 
-*Dernière mise à jour : 9 novembre 2026 — Session 7 (factures, rapport PDF leaders, courriels)*
+*Dernière mise à jour : 23 novembre 2026 — Session 8 (Leadership, paliers, reconnaissances, mise en ligne acceslybertech.com, scanner caméra)*
