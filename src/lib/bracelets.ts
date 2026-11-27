@@ -58,3 +58,14 @@ export function couleurTexte(fond: string): string {
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
   return luminance > 0.62 ? '#1A2535' : '#FFFFFF'
 }
+
+// Nom de couleur en anglais (couleurs de la palette) — sinon le nom tel qu'écrit par l'admin
+const COULEURS_EN: Record<string, string> = {
+  rouge: 'Red', orange: 'Orange', jaune: 'Yellow', lime: 'Lime', vert: 'Green', turquoise: 'Turquoise',
+  bleu: 'Blue', marine: 'Navy', mauve: 'Purple', rose: 'Pink', brun: 'Brown', noir: 'Black',
+  blanc: 'White', argent: 'Silver', or: 'Gold',
+}
+export function nomCouleur(nom: string, langue: 'fr' | 'en'): string {
+  if (langue !== 'en') return nom
+  return COULEURS_EN[nom.trim().toLowerCase()] ?? nom
+}

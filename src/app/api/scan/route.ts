@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { peutScanner } from '@/lib/acces'
-import { braceletsEvenement } from '@/lib/bracelets'
+import { braceletsEvenement, nomCouleur } from '@/lib/bracelets'
+import { getLangue } from '@/i18n/serveur'
+import { dict } from '@/i18n'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -10,14 +12,17 @@ const supabaseAdmin = createAdminClient(
 )
 
 export async function POST(request: Request) {
+  // Messages dans la langue du portier
+  const langue = await getLangue()
+  const ts = dict(langue).scan
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: dict(langue).erreursLeader.nonAutorise }, { status: 401 })
 
     const { data: compte } = await supabase.from('comptes').select('role').eq('id', user.id).single()
     if (!compte || !peutScanner(compte.role)) {
-      return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
+      return NextResponse.json({ error: dict(langue).erreursLeader.nonAutorise }, { status: 401 })
     }
 
     const { token, evenement_id, ville_id } = await request.json()
@@ -30,20 +35,20 @@ export async function POST(request: Request) {
       .single()
 
     if (!billet) {
-      return NextResponse.json({ resultat: 'invalide', message: '❌ BILLET INVALIDE' })
+      return NextResponse.json({ resultat: 'invalide', message: ts.invalide })
     }
 
     if (billet.statut === 'rembourse') {
-      return NextResponse.json({ resultat: 'annule', message: '❌ BILLET ANNULÉ', sousTitre: 'Ce billet a été remboursé.' })
+      return NextResponse.json({ resultat: 'annule', message: ts.annule, sousTitre: ts.rembourse })
     }
 
     if (billet.statut === 'utilise') {
-      const dateScan = billet.scanne_le ? new Date(billet.scanne_le).toLocaleString('fr-CA') : ''
-      return NextResponse.json({ resultat: 'deja_scanne', message: '⚠️ BILLET DÉJÀ SCANNÉ', sousTitre: billet.nom_pci + ' · ' + dateScan })
+      const dateScan = billet.scanne_le ? new Date(billet.scanne_le).toLocaleString(langue === 'en' ? 'en-CA' : 'fr-CA', { timeZone: 'America/Toronto', dateStyle: 'short', timeStyle: 'short' }) : ''
+      return NextResponse.json({ resultat: 'deja_scanne', message: ts.dejaScanneTitre, sousTitre: billet.nom_pci + ' · ' + dateScan })
     }
 
     if (evenement_id && billet.evenement_id !== evenement_id) {
-      return NextResponse.json({ resultat: 'invalide', message: '❌ BILLET INVALIDE', sousTitre: 'Mauvais événement.' })
+      return NextResponse.json({ resultat: 'invalide', message: ts.invalide, sousTitre: ts.mauvaisEvenement })
     }
 
     // Vérifier si l'événement a un banquet et si ce PCI l'a acheté
@@ -83,25 +88,25 @@ export async function POST(request: Request) {
 
     if (!billet.est_sans_frais) {
       // Billet régulier payant — banquet inclus
-      message = 'BILLET RÉGULIER'
+      message = ts.regulier
       couleurResultat = 'regulier'
       couleur = bracelets.regulier.couleur
       if (avecBracelets) bracelet = bracelets.regulier.nom
     } else if (abanquet && banquetAchete) {
       // Sans frais avec banquet
-      message = 'SANS FRAIS — AVEC BANQUET'
+      message = ts.sfBanquet
       couleurResultat = 'sf_banquet'
       couleur = bracelets.sf_banquet.couleur
       if (avecBracelets) bracelet = bracelets.sf_banquet.nom
     } else if (abanquet && !banquetAchete) {
       // Sans frais sans banquet
-      message = 'SANS FRAIS — SANS BANQUET'
+      message = ts.sfSansBanquet
       couleurResultat = 'sf_sans_banquet'
       couleur = bracelets.sf_sans_banquet.couleur
       if (avecBracelets) bracelet = bracelets.sf_sans_banquet.nom
     } else {
       // Sans frais, événement sans banquet
-      message = '✅ BILLET SANS FRAIS'
+      message = ts.sansFrais
       couleurResultat = 'succes'
     }
 
@@ -109,7 +114,7 @@ export async function POST(request: Request) {
       resultat: 'succes',
       couleurResultat,
       couleur,
-      bracelet,
+      bracelet: bracelet ? nomCouleur(bracelet, langue) : null,
       message,
       sousTitre: billet.nom_pci,
     })
@@ -118,4 +123,4 @@ export async function POST(request: Request) {
     console.error('Erreur scan:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}
