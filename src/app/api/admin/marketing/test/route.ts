@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Aucun courriel sur ce compte admin' }, { status: 400 })
     }
 
-    const { evenementId, sujet, imageUrl } = await request.json()
+    const { evenementId, sujet, sujetEn, imageUrl, imageUrlEn } = await request.json()
     if (!evenementId || !sujet) {
       return NextResponse.json({ error: 'Événement et sujet requis' }, { status: 400 })
     }
@@ -45,9 +45,14 @@ export async function POST(request: NextRequest) {
 
     const banquet = (evenement.banquet ?? [])[0] ?? null
 
+    // Deux courriels de test : la version française, puis la version anglaise
+    const sujetAnglais = typeof sujetEn === 'string' && sujetEn.trim() ? sujetEn.trim() : sujet
     await envoyerPromoEvenement({
-      destinataires: [{ prenom: compte.prenom_1 ?? '', email: compte.courriel }],
-      sujet: `[TEST] ${sujet}`,
+      destinataires: [
+        { prenom: compte.prenom_1 ?? '', email: compte.courriel, langue: 'fr' },
+        { prenom: compte.prenom_1 ?? '', email: compte.courriel, langue: 'en' },
+      ],
+      sujet: `[TEST FR] ${sujet}`,
       nomEvenement: evenement.nom,
       description: evenement.description ?? '',
       dateDebut: evenement.date_debut,
@@ -62,6 +67,13 @@ export async function POST(request: NextRequest) {
       paliers: (evenement.paliers ?? []).map((p: any) => ({ prix: p.prix, date_fin: p.date_fin, ordre: p.ordre })),
       imageUrl: imageUrl || undefined,
       lienAchat: `${process.env.NEXT_PUBLIC_APP_URL}/evenements`,
+      en: {
+        sujet: `[TEST EN] ${sujetAnglais}`,
+        nomEvenement: evenement.nom_en,
+        description: evenement.description_en,
+        banquetNom: banquet?.nom_en ?? null,
+        imageUrl: imageUrlEn || null,
+      },
     })
 
     return NextResponse.json({ success: true })
@@ -69,4 +81,4 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}

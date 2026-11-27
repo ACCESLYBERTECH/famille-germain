@@ -115,8 +115,17 @@ export async function envoyerConfirmationRemboursement(params: {
   })
 }
 
+// Version anglaise du contenu promo (chaque champ vide = la version française)
+export interface ContenuPromoEn {
+  sujet?: string | null
+  nomEvenement?: string | null
+  description?: string | null
+  banquetNom?: string | null
+  imageUrl?: string | null
+}
+
 export async function envoyerPromoEvenement(params: {
-  destinataires: { prenom: string; email: string }[]
+  destinataires: { prenom: string; email: string; langue?: string | null }[]
   sujet: string
   nomEvenement: string
   description: string
@@ -132,18 +141,37 @@ export async function envoyerPromoEvenement(params: {
   paliers: { prix: number; date_fin: string; ordre: number }[]
   imageUrl?: string
   lienAchat: string
+  en?: ContenuPromoEn
 }) {
-  const { destinataires, sujet, ...contenu } = params
+  const { destinataires, sujet, en, ...contenu } = params
+  const ouFr = (valeurEn: string | null | undefined, valeurFr: string) => (valeurEn && valeurEn.trim() ? valeurEn : valeurFr)
+  // Chaque PCI reçoit la promo dans la langue de son compte
+  const versionPour = (langue: Langue) => langue === 'en'
+    ? {
+        sujet: ouFr(en?.sujet, sujet),
+        contenu: {
+          ...contenu,
+          nomEvenement: ouFr(en?.nomEvenement, contenu.nomEvenement),
+          description: ouFr(en?.description, contenu.description),
+          banquetNom: contenu.banquetNom ? ouFr(en?.banquetNom, contenu.banquetNom) : contenu.banquetNom,
+          imageUrl: en?.imageUrl || contenu.imageUrl,
+        },
+      }
+    : { sujet, contenu }
 
   for (let i = 0; i < destinataires.length; i += 100) {
     const paquet = destinataires.slice(i, i + 100)
     await resend.batch.send(
-      paquet.map(d => ({
-        from: FROM,
-        to: d.email,
-        subject: sujet,
-        react: PromoEvenement({ prenom: d.prenom, appUrl: APP_URL, ...contenu }),
-      }))
+      paquet.map(d => {
+        const langue: Langue = d.langue === 'en' ? 'en' : 'fr'
+        const v = versionPour(langue)
+        return {
+          from: FROM,
+          to: d.email,
+          subject: v.sujet,
+          react: PromoEvenement({ prenom: d.prenom, appUrl: APP_URL, langue, ...v.contenu }),
+        }
+      })
     )
   }
 }

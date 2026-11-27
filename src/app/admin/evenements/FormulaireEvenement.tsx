@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import ChampAnglais from '@/components/ChampAnglais'
 import { createClient } from '@/utils/supabase/client'
 import type { Evenement, EvenementPalier, EvenementVille } from '@/lib/types'
 import { braceletsEvenement, PALETTE_BRACELETS, LIBELLES_BRACELETS, couleurTexte, type TypeBracelet, type Bracelet } from '@/lib/bracelets'
@@ -20,7 +21,9 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
 
   const [form, setForm] = useState({
     nom: evenement?.nom ?? '',
+    nom_en: (evenement as any)?.nom_en ?? '',
     description: evenement?.description ?? '',
+    description_en: (evenement as any)?.description_en ?? '',
     date_debut: evenement?.date_debut ? evenement.date_debut.slice(0, 16) : '',
     date_fin: evenement?.date_fin ? evenement.date_fin.slice(0, 16) : '',
     lieu: evenement?.lieu ?? '',
@@ -30,6 +33,7 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
     stripe_account: evenement?.stripe_account ?? 'principal',
     prix_banquet: banquetExistant?.prix ?? '',
     nom_banquet: banquetExistant?.nom ?? 'Banquet',
+    nom_banquet_en: banquetExistant?.nom_en ?? '',
     a_bracelets: (evenement as any)?.a_bracelets ?? true,
     a_reconnaissances: (evenement as any)?.a_reconnaissances ?? false,
     reconnaissances_date_limite: (evenement as any)?.reconnaissances_date_limite ?? '',
@@ -103,6 +107,7 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
         action,
         evenement_id: evenementId,
         nom: form.nom_banquet,
+        nom_en: form.nom_banquet_en,
         prix: form.prix_banquet,
         banquet_id: banquetExistant?.id,
       }),
@@ -122,7 +127,9 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
     if (evenement) {
       await supabase.from('evenements').update({
         nom: form.nom,
+        nom_en: form.nom_en.trim() || null,
         description: form.description || null,
+        description_en: form.description_en.trim() || null,
         date_debut: form.date_debut,
         date_fin: form.date_fin,
         lieu: form.lieu || null,
@@ -189,7 +196,9 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
     } else {
       const { data: nouvel } = await supabase.from('evenements').insert({
         nom: form.nom,
+        nom_en: form.nom_en.trim() || null,
         description: form.description || null,
+        description_en: form.description_en.trim() || null,
         date_debut: form.date_debut,
         date_fin: form.date_fin,
         lieu: form.lieu || null,
@@ -255,6 +264,7 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
           <div>
             <label className={labelClass} style={{ color: '#1A2535' }}>Nom de l'événement *</label>
             <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.nom} onChange={e => update('nom', e.target.value)} />
+            <ChampAnglais libelle="Nom en anglais" valeur={form.nom_en} onChange={v => update('nom_en', v)} placeholder="Facultatif — si vide, le nom français est affiché aux PCI anglophones" />
           </div>
 
           <div>
@@ -264,6 +274,7 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
             <p className="text-xs mt-1" style={{ color: '#999999' }}>
               Écrivez comme dans un courriel : chaque retour à la ligne est gardé. Une ligne courte seule (ex. « Longueuil ») devient un sous-titre, et « Conférenciers : » s&apos;écrit en gras dans le courriel promo.
             </p>
+            <ChampAnglais libelle="Description en anglais (« Speakers: » s'écrit aussi en gras)" valeur={form.description_en} onChange={v => update('description_en', v)} multiligne lignes={8} placeholder="Facultatif — si vide, la description française est affichée" />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -331,6 +342,7 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
               <div>
                 <label className={labelClass} style={{ color: '#1A2535' }}>Nom du banquet</label>
                 <input className={inputClass} style={{ borderColor: '#E0E0E0', backgroundColor: 'white' }} value={form.nom_banquet} onChange={e => update('nom_banquet', e.target.value)} placeholder="Ex: Banquet du Congrès Été 2026" />
+                <ChampAnglais libelle="Nom du banquet en anglais" valeur={form.nom_banquet_en} onChange={v => update('nom_banquet_en', v)} fondBlanc />
               </div>
               <div>
                 <label className={labelClass} style={{ color: '#1A2535' }}>Prix du banquet ($) *</label>
@@ -435,4 +447,4 @@ export default function FormulaireEvenement({ evenement, onFermer, onSauvegarder
       </div>
     </div>
   )
-}
+}

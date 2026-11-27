@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { maintenantQuebec } from '@/lib/heureQuebec'
+import ChampAnglais from '@/components/ChampAnglais'
 
 const TYPES_IMAGE = ['image/jpeg', 'image/png', 'image/webp']
 const TAILLE_MAX = 5 * 1024 * 1024 // 5 Mo
@@ -13,6 +14,7 @@ interface Ville { id: string; nom_ville: string }
 interface Evenement {
   id: string
   nom: string
+  nom_en?: string | null
   description: string | null
   date_debut: string
   lieu: string | null
@@ -25,6 +27,7 @@ interface Campagne {
   id: string
   evenement_nom: string
   sujet: string
+  sujet_en?: string | null
   nombre_destinataires: number
   created_at: string
 }
@@ -39,6 +42,9 @@ interface Props {
 export default function GestionMarketing({ evenements, nombreDestinataires: nombreTous, nombreLeadership, campagnes }: Props) {
   const [evenementId, setEvenementId] = useState('')
   const [sujet, setSujet] = useState('')
+  const [sujetEn, setSujetEn] = useState('')
+  const [imageUrlEn, setImageUrlEn] = useState('')
+  const [imageFichierEn, setImageFichierEn] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState('')
   const [imageFichier, setImageFichier] = useState<string | null>(null) // chemin dans le bucket
   const [televersement, setTeleversement] = useState(false)
@@ -65,9 +71,11 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
     setMessage(null)
     const ev = evenements.find(e => e.id === id)
     setSujet(ev ? `🎉 ${ev.nom} arrive bientôt !` : '')
+    setSujetEn(ev ? `🎉 ${ev.nom_en?.trim() || ev.nom} is coming soon!` : '')
   }
 
-  async function choisirImage(e: React.ChangeEvent<HTMLInputElement>) {
+  // Bannière française (version = 'fr') ou anglaise (version = 'en')
+  async function choisirImage(e: React.ChangeEvent<HTMLInputElement>, version: 'fr' | 'en' = 'fr') {
     const fichier = e.target.files?.[0]
     e.target.value = ''
     if (!fichier) return
@@ -83,7 +91,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
     setTeleversement(true)
     const supabase = createClient()
     const extension = fichier.name.split('.').pop()?.toLowerCase() || 'jpg'
-    const chemin = `banniere-${Date.now()}.${extension}`
+    const chemin = `banniere-${version === 'en' ? 'en-' : ''}${Date.now()}.${extension}`
     const { error } = await supabase.storage.from('marketing').upload(chemin, fichier, { contentType: fichier.type })
     if (error) {
       setTeleversement(false)
@@ -94,20 +102,49 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
       return
     }
     // On retire l'ancienne image si elle n'a pas encore été envoyée
-    if (imageFichier) await supabase.storage.from('marketing').remove([imageFichier])
+    const ancien = version === 'en' ? imageFichierEn : imageFichier
+    if (ancien) await supabase.storage.from('marketing').remove([ancien])
     const { data } = supabase.storage.from('marketing').getPublicUrl(chemin)
-    setImageUrl(data.publicUrl)
-    setImageFichier(chemin)
+    if (version === 'en') { setImageUrlEn(data.publicUrl); setImageFichierEn(chemin) }
+    else { setImageUrl(data.publicUrl); setImageFichier(chemin) }
     setTeleversement(false)
   }
 
-  async function retirerImage() {
-    if (imageFichier) {
+  async function retirerImage(version: 'fr' | 'en' = 'fr') {
+    const ancien = version === 'en' ? imageFichierEn : imageFichier
+    if (ancien) {
       const supabase = createClient()
-      await supabase.storage.from('marketing').remove([imageFichier])
+      await supabase.storage.from('marketing').remove([ancien])
     }
-    setImageUrl('')
-    setImageFichier(null)
+    if (version === 'en') { setImageUrlEn(''); setImageFichierEn(null) }
+    else { setImageUrl(''); setImageFichier(null) }
+  }
+
+  // Zone d'image (française ou anglaise)
+  function blocImage(version: 'fr' | 'en') {
+    const url = version === 'en' ? imageUrlEn : imageUrl
+    return url ? (
+      <div className="mb-4">
+        <img src={url} alt="Aperçu de la bannière" className="w-full max-w-xl rounded-lg border" style={{ borderColor: '#E0E0E0' }} />
+        <div className="flex flex-wrap gap-2 mt-2">
+          <label className="px-4 py-2 rounded-lg text-sm font-medium cursor-pointer border bg-white" style={{ borderColor: '#C9A84C', color: '#1A2535' }}>
+            {televersement ? 'Ajout en cours...' : "🔄 Changer l'image"}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => choisirImage(e, version)} disabled={televersement} />
+          </label>
+          <button type="button" onClick={() => retirerImage(version)} disabled={televersement} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ backgroundColor: '#FDECEA', color: '#E57373' }}>
+            ✕ Retirer
+          </button>
+        </div>
+      </div>
+    ) : (
+      <label className="mb-4 flex flex-col items-center justify-center gap-1 w-full p-6 rounded-lg border-2 border-dashed cursor-pointer text-center hover:bg-gray-50" style={{ borderColor: version === 'en' ? '#90CAF9' : '#C9A84C' }}>
+        <span className="font-medium" style={{ color: '#1A2535' }}>{televersement ? "Ajout de l'image en cours..." : version === 'en' ? '🖼️ Choisir une image anglaise' : '🖼️ Choisir une image'}</span>
+        <span className="text-xs" style={{ color: '#999999' }}>
+          {version === 'en' ? "Facultatif — si vide, l'image française est utilisée" : 'JPG, PNG ou WebP · 5 Mo maximum · idéalement 1200 px de large'}
+        </span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => choisirImage(e, version)} disabled={televersement} />
+      </label>
+    )
   }
 
   async function envoyerTest() {
@@ -117,7 +154,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
     const res = await fetch('/api/admin/marketing/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ evenementId, sujet, imageUrl }),
+      body: JSON.stringify({ evenementId, sujet, sujetEn, imageUrl, imageUrlEn }),
     })
     const data = await res.json()
     setChargementTest(false)
@@ -125,7 +162,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
       setMessage({ type: 'erreur', texte: data.error ?? "Erreur lors de l'envoi du test." })
       return
     }
-    setMessage({ type: 'succes', texte: 'Courriel de test envoyé à votre propre adresse.' })
+    setMessage({ type: 'succes', texte: 'Deux courriels de test envoyés à votre adresse : la version française et la version anglaise.' })
   }
 
   async function envoyerATous() {
@@ -140,7 +177,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
     const res = await fetch('/api/admin/marketing/envoyer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ evenementId, sujet, imageUrl }),
+      body: JSON.stringify({ evenementId, sujet, sujetEn, imageUrl, imageUrlEn }),
     })
     const data = await res.json()
     setChargementEnvoi(false)
@@ -151,6 +188,8 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
     setMessage({ type: 'succes', texte: `Envoyé avec succès à ${data.nombre} destinataires.` })
     setImageUrl('')
     setImageFichier(null)
+    setImageUrlEn('')
+    setImageFichierEn(null)
     window.location.reload()
   }
 
@@ -198,28 +237,22 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
           style={{ borderColor: '#E0E0E0' }}
           placeholder="Sujet du courriel"
         />
+        <div className="-mt-2 mb-4">
+          <ChampAnglais libelle="Sujet en anglais (pour les PCI anglophones)" valeur={sujetEn} onChange={setSujetEn} placeholder="Facultatif — si vide, le sujet français est utilisé" />
+        </div>
 
         <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>Image bannière (optionnel)</label>
-        {imageUrl ? (
-          <div className="mb-4">
-            <img src={imageUrl} alt="Aperçu de la bannière" className="w-full max-w-xl rounded-lg border" style={{ borderColor: '#E0E0E0' }} />
-            <div className="flex flex-wrap gap-2 mt-2">
-              <label className="px-4 py-2 rounded-lg text-sm font-medium cursor-pointer border bg-white" style={{ borderColor: '#C9A84C', color: '#1A2535' }}>
-                {televersement ? 'Ajout en cours...' : "🔄 Changer l'image"}
-                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={choisirImage} disabled={televersement} />
-              </label>
-              <button type="button" onClick={retirerImage} disabled={televersement} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ backgroundColor: '#FDECEA', color: '#E57373' }}>
-                ✕ Retirer
-              </button>
-            </div>
-          </div>
-        ) : (
-          <label className="mb-4 flex flex-col items-center justify-center gap-1 w-full p-6 rounded-lg border-2 border-dashed cursor-pointer text-center hover:bg-gray-50" style={{ borderColor: '#C9A84C' }}>
-            <span className="font-medium" style={{ color: '#1A2535' }}>{televersement ? "Ajout de l'image en cours..." : '🖼️ Choisir une image'}</span>
-            <span className="text-xs" style={{ color: '#999999' }}>JPG, PNG ou WebP · 5 Mo maximum · idéalement 1200 px de large</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={choisirImage} disabled={televersement} />
-          </label>
-        )}
+        {blocImage('fr')}
+
+        <div className="flex items-center gap-2 mb-1">
+          <span className="px-2 py-0.5 rounded text-[11px] font-bold" style={{ backgroundColor: '#E3F2FD', color: '#1565C0' }}>EN</span>
+          <span className="text-sm font-medium" style={{ color: '#1A2535' }}>Image bannière en anglais (optionnel)</span>
+        </div>
+        {blocImage('en')}
+
+        <p className="text-xs mb-4" style={{ color: '#666666' }}>
+          🌐 Chaque PCI reçoit la promo dans sa langue. Le nom et la description en anglais viennent de la fiche de l&apos;événement.
+        </p>
 
         {message && (
           <div
@@ -240,7 +273,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
             className="px-4 py-2.5 rounded-lg text-sm font-medium disabled:opacity-50"
             style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}
           >
-            {chargementTest ? 'Envoi du test...' : 'Envoyer un test à moi-même'}
+            {chargementTest ? 'Envoi du test...' : 'Envoyer un test à moi-même (FR + EN)'}
           </button>
           <button
             onClick={envoyerATous}
@@ -265,6 +298,7 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
               <div>
                 <p className="font-medium" style={{ color: '#1A2535' }}>{c.evenement_nom}</p>
                 <p className="text-sm" style={{ color: '#666666' }}>{c.sujet}</p>
+                {c.sujet_en && <p className="text-xs" style={{ color: '#999999' }}>EN : {c.sujet_en}</p>}
               </div>
               <div className="sm:text-right sm:flex-shrink-0">
                 <p className="text-sm font-medium" style={{ color: '#1A2535' }}>{c.nombre_destinataires} destinataires</p>
@@ -278,4 +312,4 @@ export default function GestionMarketing({ evenements, nombreDestinataires: nomb
       </div>
     </div>
   )
-}
+}

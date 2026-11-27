@@ -17,12 +17,14 @@ export async function POST(request: NextRequest) {
     const { data: compte } = await supabase.from('comptes').select('role').eq('id', user.id).single()
     if (!estAdminOuDeveloppeur(compte?.role)) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
-    const { action, evenement_id, nom, prix, banquet_id } = await request.json()
+    const { action, evenement_id, nom, nom_en, prix, banquet_id } = await request.json()
+    const nomEn = typeof nom_en === 'string' && nom_en.trim() ? nom_en.trim() : null
 
     if (action === 'creer') {
       const { error } = await supabaseAdmin.from('banquets').insert({
         evenement_id,
         nom,
+        nom_en: nomEn,
         prix: parseFloat(prix),
         statut: 'actif',
       })
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'modifier') {
-      const { error } = await supabaseAdmin.from('banquets').update({ nom, prix: parseFloat(prix) }).eq('id', banquet_id)
+      const { error } = await supabaseAdmin.from('banquets').update({ nom, nom_en: nomEn, prix: parseFloat(prix) }).eq('id', banquet_id)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
       return NextResponse.json({ success: true })
     }
@@ -47,4 +49,4 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}

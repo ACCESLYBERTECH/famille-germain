@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const { data: compteRole } = await supabase.from('comptes').select('role').eq('id', user.id).single()
     if (!estAdminOuDeveloppeur(compteRole?.role)) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
-    const { evenementId, sujet, imageUrl } = await request.json()
+    const { evenementId, sujet, sujetEn, imageUrl, imageUrlEn } = await request.json()
     if (!evenementId || !sujet) {
       return NextResponse.json({ error: 'Événement et sujet requis' }, { status: 400 })
     }
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
 
     const { data: destinatairesBruts, error: erreurDestinataires } = await supabaseAdmin
       .from('comptes')
-      .select('prenom_1, courriel, role, acces_leadership')
+      .select('prenom_1, courriel, role, acces_leadership, langue')
       .eq('statut', 'actif')
       .eq('consentement_communications', true)
       .in('role', ['pci', 'leader'])
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     const destinataires = (destinatairesBruts ?? [])
       .filter(d => !!d.courriel)
       .filter(d => peutVoirEvenement(evenement.acces, d))
-      .map(d => ({ prenom: d.prenom_1 ?? '', email: d.courriel as string }))
+      .map(d => ({ prenom: d.prenom_1 ?? '', email: d.courriel as string, langue: d.langue }))
 
     if (destinataires.length === 0) {
       return NextResponse.json({ error: 'Aucun destinataire consentant trouvé' }, { status: 400 })
@@ -74,12 +74,20 @@ export async function POST(request: NextRequest) {
       paliers: (evenement.paliers ?? []).map((p: any) => ({ prix: p.prix, date_fin: p.date_fin, ordre: p.ordre })),
       imageUrl: imageUrl || undefined,
       lienAchat: `${process.env.NEXT_PUBLIC_APP_URL}/evenements`,
+      en: {
+        sujet: sujetEn,
+        nomEvenement: evenement.nom_en,
+        description: evenement.description_en,
+        banquetNom: banquet?.nom_en ?? null,
+        imageUrl: imageUrlEn || null,
+      },
     })
 
     await supabaseAdmin.from('campagnes_email').insert({
       evenement_id: evenementId,
       evenement_nom: evenement.nom,
       sujet,
+      sujet_en: typeof sujetEn === 'string' && sujetEn.trim() ? sujetEn.trim() : null,
       nombre_destinataires: destinataires.length,
       envoye_par: user.id,
     })
@@ -89,4 +97,4 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}

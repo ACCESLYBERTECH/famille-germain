@@ -2,6 +2,8 @@ import { Text, Section, Row, Column } from '@react-email/components'
 import * as React from 'react'
 import Gabarit, { Paragraphe, Bouton, Separateur, Note } from './Gabarit'
 import { maintenantQuebec } from '@/lib/heureQuebec'
+import { dict, type Langue } from '@/i18n'
+import { dateLongue, heure, formatArgent } from '@/i18n/format'
 
 interface Palier {
   prix: number
@@ -26,27 +28,9 @@ interface PromoEvenementProps {
   imageUrl?: string
   lienAchat: string
   appUrl: string
+  langue?: Langue
 }
 
-function formatDateLongue(dateStr: string): string {
-  const [datePart] = dateStr.split('T')
-  const [year, month, day] = datePart.split('-').map(Number)
-  const d = new Date(year, month - 1, day)
-  return d.toLocaleDateString('fr-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
-}
-
-function formatDateCourte(dateStr: string): string {
-  const [datePart] = dateStr.split('T')
-  const [year, month, day] = datePart.split('-').map(Number)
-  const d = new Date(year, month - 1, day)
-  return d.toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' })
-}
-
-function formatHeure(dateStr: string): string {
-  const timePart = dateStr.split('T')[1] ?? ''
-  const [heure, minute] = timePart.replace('Z', '').split(':')
-  return `${heure} h ${minute}`
-}
 
 function memeJour(date1: string, date2: string): boolean {
   return date1.split('T')[0] === date2.split('T')[0]
@@ -68,9 +52,15 @@ export default function PromoEvenement({
   paliers = [],
   imageUrl,
   lienAchat = '#',
+  langue = 'fr',
 }: PromoEvenementProps) {
+  const tp = dict(langue).promo
+  const formatDateLongue = (d: string) => dateLongue(d.split('T')[0], langue)
+  const formatDateCourte = (d: string) => dateLongue(d.split('T')[0], langue, false)
+  const formatHeure = (d: string) => heure(d, langue)
+  const argent = (n: number) => formatArgent(n, langue)
   const unSeulJour = memeJour(dateDebut, dateFin)
-  const typeLabel = aBillets ? (unSeulJour ? 'SESSION' : 'CONGRÈS') : 'INFORMATIF'
+  const typeLabel = aBillets ? (unSeulJour ? tp.session : tp.congres) : tp.informatif
 
   const paliersTries = [...paliers].sort((a, b) => a.ordre - b.ordre)
   const maintenant = maintenantQuebec()
@@ -81,6 +71,7 @@ export default function PromoEvenement({
 
   return (
     <Gabarit
+      langue={langue}
       apercu={`${nomEvenement} — ${formatDateCourte(dateDebut)}`}
       banniere={imageUrl ? { src: imageUrl, alt: nomEvenement } : undefined}
     >
@@ -93,23 +84,23 @@ export default function PromoEvenement({
 
       <Text style={titre}>{nomEvenement}</Text>
 
-      <Paragraphe>Bonjour {prenom},</Paragraphe>
+      <Paragraphe>{tp.bonjour(prenom)}</Paragraphe>
       {description && <Description texte={description} />}
 
       {/* Quand / Où */}
       <Section style={blocInfos}>
         <Row>
           <Column style={{ verticalAlign: 'top', paddingRight: '12px' }}>
-            <Text style={etiquette}>📅 QUAND</Text>
+            <Text style={etiquette}>{tp.quand}</Text>
             {unSeulJour ? (
               <Text style={valeur}>
                 <span style={{ textTransform: 'capitalize' }}>{formatDateLongue(dateDebut)}</span><br />
-                {formatHeure(dateDebut)} à {formatHeure(dateFin)} (HE)
+                {tp.deA(formatHeure(dateDebut), formatHeure(dateFin))}
               </Text>
             ) : (
               <Text style={valeur}>
-                Du {formatDateCourte(dateDebut)}<br />
-                au {formatDateCourte(dateFin)}
+                {tp.du} {formatDateCourte(dateDebut)}<br />
+                {tp.au} {formatDateCourte(dateFin)}
               </Text>
             )}
           </Column>
@@ -117,7 +108,7 @@ export default function PromoEvenement({
         {lieuTexte && (
           <Row>
             <Column style={{ verticalAlign: 'top', paddingTop: '14px' }}>
-              <Text style={etiquette}>{villes.length > 1 ? '📍 OFFERT DANS PLUSIEURS VILLES' : '📍 LIEU'}</Text>
+              <Text style={etiquette}>{villes.length > 1 ? tp.plusieursVilles : tp.lieu}</Text>
               <Text style={valeur}>{lieuTexte}</Text>
             </Column>
           </Row>
@@ -127,7 +118,7 @@ export default function PromoEvenement({
       {/* Tarifs */}
       {aBillets && paliersTries.length > 0 && (
         <>
-          <Text style={{ ...etiquette, margin: '28px 0 10px' }}>💰 TARIFS</Text>
+          <Text style={{ ...etiquette, margin: '28px 0 10px' }}>{tp.tarifs}</Text>
           {paliersTries.map((p, i) => {
             const actuel = i === indexActuel
             const passe = indexActuel !== -1 && i < indexActuel
@@ -136,19 +127,19 @@ export default function PromoEvenement({
                 <Row>
                   <Column>
                     <Text style={actuel ? palierPrixActuel : { ...palierPrix, textDecoration: passe ? 'line-through' : 'none' }}>
-                      {p.prix.toFixed(2)} $
+                      {argent(p.prix)}
                     </Text>
                   </Column>
                   <Column align="right">
                     <Text style={actuel ? palierDateActuel : palierDate}>
-                      {actuel ? '🔥 Tarif actuel — ' : ''}jusqu&apos;au {formatDateCourte(p.date_fin)}
+                      {actuel ? tp.tarifActuel : ''}{tp.jusquau(formatDateCourte(p.date_fin))}
                     </Text>
                   </Column>
                 </Row>
               </Section>
             )
           })}
-          <Note>Taxes et frais de traitement en sus. Les PCI en période sans frais obtiennent leur billet sans frais.</Note>
+          <Note>{tp.taxes}</Note>
         </>
       )}
 
@@ -158,19 +149,16 @@ export default function PromoEvenement({
           <Text style={banquetTitre}>🍽️ {banquetNom}</Text>
           <Text style={banquetTexte}>
             {banquetPrix != null && banquetPrix > 0
-              ? `Inclus avec le billet régulier. PCI sans frais : ${banquetPrix.toFixed(2)} $, à réserver après l'achat de votre billet.`
-              : 'Offert avec votre billet.'}
+              ? tp.banquetInclus(argent(banquetPrix))
+              : tp.banquetOffert}
           </Text>
         </Section>
       )}
 
-      <Bouton href={lienAchat}>{aBillets ? 'Prendre mes billets' : 'Plus de détails'}</Bouton>
+      <Bouton href={lienAchat}>{aBillets ? tp.prendreBillets : tp.plusDetails}</Bouton>
 
       <Separateur />
-      <Note>
-        Vous recevez ce courriel parce que vous avez accepté de recevoir les communications du Yager Group – Famille Germain.
-        Pour ne plus les recevoir, écrivez-nous par la page Contact du site.
-      </Note>
+      <Note>{tp.consentement}</Note>
     </Gabarit>
   )
 }
