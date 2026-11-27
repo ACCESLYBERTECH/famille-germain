@@ -1,24 +1,28 @@
 import * as React from 'react'
 import Gabarit, { Paragraphe, Bouton, Encadre, Note, APP_URL } from './Gabarit'
+import { dict, type Langue } from '@/i18n'
 
 interface BienvenuePCIProps {
   prenom: string
   nom: string
+  langue?: Langue
 }
 
-export default function BienvenuePCI({ prenom = 'Prénom', nom = 'Nom' }: BienvenuePCIProps) {
+export default function BienvenuePCI({ prenom = 'Prénom', nom = 'Nom', langue = 'fr' }: BienvenuePCIProps) {
+  const t = dict(langue).courriels
+  const tb = t.bienvenue
   return (
-    <Gabarit apercu="Votre compte est approuvé — bienvenue dans la Famille Germain!" titre={`Bienvenue, ${prenom}!`}>
-      <Paragraphe>Bonjour {prenom} {nom},</Paragraphe>
+    <Gabarit langue={langue} apercu={tb.apercu} titre={tb.titre(prenom)}>
+      <Paragraphe>{t.bonjour(`${prenom} ${nom}`)}</Paragraphe>
       <Paragraphe>
-        Bonne nouvelle : votre compte PCI vient d&apos;être <strong>approuvé</strong>. Vous faites maintenant partie de la plateforme du Yager Group – Famille Germain.
+        {tb.approuve1} <strong>{tb.approuveFort}</strong>{tb.approuve2}
       </Paragraphe>
       <Encadre>
-        <Paragraphe><strong>Sur la plateforme, vous pouvez :</strong></Paragraphe>
-        <Paragraphe>🎫 Acheter vos billets pour les formations et congrès<br />📱 Retrouver vos billets et codes QR dans « Mes billets »<br />📄 Consulter les documents réservés aux PCI</Paragraphe>
+        <Paragraphe><strong>{tb.peutTitre}</strong></Paragraphe>
+        <Paragraphe>{tb.peut1}<br />{tb.peut2}<br />{tb.peut3}</Paragraphe>
       </Encadre>
-      <Bouton href={`${APP_URL}/connexion`}>Me connecter</Bouton>
-      <Note>Connectez-vous avec le courriel et le mot de passe choisis lors de votre inscription.</Note>
+      <Bouton href={`${APP_URL}/connexion`}>{tb.bouton}</Bouton>
+      <Note>{tb.note}</Note>
     </Gabarit>
   )
 }

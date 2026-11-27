@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { genererFacture } from '@/lib/facturePDF'
+import { getLangue } from '@/i18n/serveur'
 
 // Télécharger la facture PDF d'un de ses achats (billet ou banquet)
 export async function GET(request: NextRequest) {
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type') === 'banquet' ? 'banquet' : 'billet'
     if (!billetId) return NextResponse.json({ error: 'billet_id requis' }, { status: 400 })
 
-    const resultat = await genererFacture(type, billetId, user.id)
+    const resultat = await genererFacture(type, billetId, user.id, await getLangue())
     if ('erreur' in resultat) return NextResponse.json({ error: resultat.erreur }, { status: resultat.statut })
 
     return new NextResponse(new Uint8Array(resultat.pdf), {

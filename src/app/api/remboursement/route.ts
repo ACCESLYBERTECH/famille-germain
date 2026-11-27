@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import Stripe from 'stripe'
 import { envoyerConfirmationRemboursement } from '@/lib/email'
+import { texteLangue, estLangue } from '@/i18n'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -39,11 +40,14 @@ export async function POST(request: Request) {
 
     // Envoyer email de confirmation au PCI
     if (billet.comptes?.courriel) {
+      // Dans la langue du PCI (celle de son compte)
+      const langue = estLangue(billet.comptes.langue) ? billet.comptes.langue : 'fr'
       await envoyerConfirmationRemboursement({
+        langue,
         prenom: billet.comptes.prenom_1,
         nom: billet.comptes.nom_1,
         email: billet.comptes.courriel,
-        evenement: billet.evenements?.nom ?? '',
+        evenement: texteLangue(langue, billet.evenements?.nom, billet.evenements?.nom_en),
         ville: billet.evenements?.ville ?? '',
         montant: billet.prix_paye?.toFixed(2) ?? '0.00',
       })
@@ -54,4 +58,4 @@ export async function POST(request: Request) {
     console.error('Erreur remboursement:', error)
     return NextResponse.json({ error: error.message ?? 'Erreur remboursement' }, { status: 500 })
   }
-}
+}

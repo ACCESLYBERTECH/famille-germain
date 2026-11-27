@@ -5,6 +5,7 @@ import { renderToBuffer, Document, Page, Text, View, Image, StyleSheet } from '@
 import React from 'react'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { LOGO_GERMAIN_FONCE, LOGO_GERMAIN_FONCE_RATIO } from '@/lib/logoFacture'
+import type { Langue } from '@/i18n'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -44,6 +45,7 @@ interface DonneesFacture {
   total: number
   rembourse: number
   dateGeneration: string
+  langue: Langue
 }
 
 const marine = '#1A2535'
@@ -51,6 +53,10 @@ const or = '#C9A84C'
 const gris = '#666666'
 const argent = (n: number) => `${n.toFixed(2).replace('.', ',')} $`
 const dateLongue = (d: string) => new Date(d).toLocaleDateString('fr-CA', { timeZone: 'America/Toronto', year: 'numeric', month: 'long', day: 'numeric' })
+// Loi 96 (Charte de la langue française) : la facture est toujours en français.
+// Pour un PCI anglophone, chaque libellé est suivi de sa traduction : « Facture / Invoice ».
+const bilingue = (langue: Langue) => (fr: string, en: string) => langue === 'en' ? `${fr} / ${en}` : fr
+
 // Helvetica (police du PDF) n'a pas les émojis ni certains symboles
 const nettoyer = (t: string) => t.replace(/[^\u0000-ɏ–—’«» ]/g, '').trim()
 
@@ -81,12 +87,13 @@ const styles = StyleSheet.create({
 
 function FacturePDF({ data }: { data: DonneesFacture }) {
   const e = React.createElement
+  const L = bilingue(data.langue)
   const toutRembourse = data.rembourse > 0 && data.rembourse >= data.total - 0.005
   const badge = toutRembourse
-    ? { texte: 'REMBOURSÉE', couleur: '#E57373' }
+    ? { texte: L('REMBOURSÉE', 'REFUNDED'), couleur: '#E57373' }
     : data.rembourse > 0
-      ? { texte: 'PARTIELLEMENT REMBOURSÉE', couleur: '#E57373' }
-      : { texte: 'PAYÉE', couleur: '#4CAF7D' }
+      ? { texte: L('PARTIELLEMENT REMBOURSÉE', 'PARTIALLY REFUNDED'), couleur: '#E57373' }
+      : { texte: L('PAYÉE', 'PAID'), couleur: '#4CAF7D' }
   const net = data.total - data.rembourse
 
   return e(Document, null,
@@ -98,8 +105,8 @@ function FacturePDF({ data }: { data: DonneesFacture }) {
           e(Text, { style: styles.membre }, 'Membre du Yager Group'),
         ),
         e(View, null,
-          e(Text, { style: styles.numero }, `Facture n° ${data.numeroFacture}`),
-          e(Text, { style: styles.petitGris }, `Date d'émission : ${data.dateEmission}`),
+          e(Text, { style: styles.numero }, `${L('Facture', 'Invoice')} n° ${data.numeroFacture}`),
+          e(Text, { style: styles.petitGris }, `${L("Date d'émission", 'Issue date')} : ${data.dateEmission}`),
           e(View, { style: [styles.badge, { backgroundColor: badge.couleur }] }, e(Text, { style: styles.badgeTexte }, badge.texte)),
         ),
       ),
@@ -110,33 +117,33 @@ function FacturePDF({ data }: { data: DonneesFacture }) {
           ...EMETTEUR.lignes.map((l, i) => e(Text, { key: i, style: styles.ligneTexte }, l)),
         ),
         e(View, { style: [styles.texte, { alignItems: 'flex-end' }] },
-          e(Text, { style: styles.etiquette }, 'NUMÉROS DE TAXES'),
-          e(Text, { style: styles.ligneTexte }, `TPS : ${EMETTEUR.tps}`),
-          e(Text, { style: styles.ligneTexte }, `TVQ : ${EMETTEUR.tvq}`),
+          e(Text, { style: styles.etiquette }, L('NUMÉROS DE TAXES', 'TAX NUMBERS')),
+          e(Text, { style: styles.ligneTexte }, `${L('TPS', 'GST')} : ${EMETTEUR.tps}`),
+          e(Text, { style: styles.ligneTexte }, `${L('TVQ', 'QST')} : ${EMETTEUR.tvq}`),
         ),
       ),
       // Client
       e(View, { style: [styles.bloc, { marginTop: 12 }] },
         e(View, { style: styles.texte },
-          e(Text, { style: styles.etiquette }, 'FACTURÉ À'),
+          e(Text, { style: styles.etiquette }, L('FACTURÉ À', 'BILLED TO')),
           e(Text, { style: [styles.gras, styles.ligneTexte] }, nettoyer(data.client.noms)),
-          data.client.numero ? e(Text, { style: styles.ligneTexte }, `# PCI : ${data.client.numero}`) : null,
+          data.client.numero ? e(Text, { style: styles.ligneTexte }, `${L('# PCI', 'IBO #')} : ${data.client.numero}`) : null,
           ...data.client.adresse.map((l, i) => e(Text, { key: `a${i}`, style: styles.ligneTexte }, nettoyer(l))),
           e(Text, { style: styles.ligneTexte }, [data.client.courriel, data.client.telephone].filter(Boolean).join('  ·  ')),
         ),
       ),
       // Lignes
       e(View, { style: styles.entete },
-        e(Text, { style: [styles.colArticle, styles.gras] }, 'Article'),
-        e(Text, { style: [styles.colQte, styles.gras] }, 'Quantité'),
-        e(Text, { style: [styles.colPrix, styles.gras] }, 'Prix'),
+        e(Text, { style: [styles.colArticle, styles.gras] }, L('Article', 'Item')),
+        e(Text, { style: [styles.colQte, styles.gras] }, L('Qté', 'Qty')),
+        e(Text, { style: [styles.colPrix, styles.gras] }, L('Prix', 'Price')),
         e(Text, { style: [styles.colTotal, styles.gras] }, 'Total'),
       ),
       ...data.lignes.map((l, i) => e(View, { key: i, style: styles.rangee },
         e(View, { style: styles.colArticle },
           e(Text, { style: styles.gras }, nettoyer(l.titre)),
           e(Text, { style: { color: gris, marginTop: 2 } }, nettoyer(l.detail)),
-          l.rembourse ? e(Text, { style: { color: '#E57373', marginTop: 2 } }, 'Remboursé') : null,
+          l.rembourse ? e(Text, { style: { color: '#E57373', marginTop: 2 } }, L('Remboursé', 'Refunded')) : null,
         ),
         e(Text, { style: styles.colQte }, '1'),
         e(Text, { style: styles.colPrix }, argent(l.prix)),
@@ -144,21 +151,21 @@ function FacturePDF({ data }: { data: DonneesFacture }) {
       )),
       // Totaux (jamais de solde à payer : tout est payé à l'achat)
       e(View, { style: styles.totaux },
-        e(View, { style: styles.ligneTotal }, e(Text, { style: styles.gras }, 'Sous-total'), e(Text, { style: styles.gras }, argent(data.sousTotal))),
-        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, 'TPS (5 %)'), e(Text, null, argent(data.tps))),
-        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, 'TVQ (9,975 %)'), e(Text, null, argent(data.tvq))),
-        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, 'Frais de service'), e(Text, null, argent(data.frais))),
+        e(View, { style: styles.ligneTotal }, e(Text, { style: styles.gras }, L('Sous-total', 'Subtotal')), e(Text, { style: styles.gras }, argent(data.sousTotal))),
+        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, L('TPS (5 %)', 'GST')), e(Text, null, argent(data.tps))),
+        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, L('TVQ (9,975 %)', 'QST')), e(Text, null, argent(data.tvq))),
+        e(View, { style: styles.ligneTotal }, e(Text, { style: { color: gris } }, L('Frais de service', 'Service fees')), e(Text, null, argent(data.frais))),
         e(View, { style: styles.grandTotal },
-          e(Text, { style: [styles.gras, { fontSize: 12 }] }, 'Total payé'),
+          e(Text, { style: [styles.gras, { fontSize: 12 }] }, L('Total payé', 'Total paid')),
           e(Text, { style: [styles.gras, { fontSize: 13 }] }, argent(data.total)),
         ),
         data.rembourse > 0 ? e(View, { style: styles.ligneTotal },
-          e(Text, { style: { color: '#E57373' } }, 'Montant remboursé'), e(Text, { style: { color: '#E57373' } }, `- ${argent(data.rembourse)}`)) : null,
+          e(Text, { style: { color: '#E57373' } }, L('Montant remboursé', 'Amount refunded')), e(Text, { style: { color: '#E57373' } }, `- ${argent(data.rembourse)}`)) : null,
         data.rembourse > 0 ? e(View, { style: styles.ligneTotal },
-          e(Text, { style: styles.gras }, 'Net payé'), e(Text, { style: styles.gras }, argent(net))) : null,
-        e(Text, { style: { color: '#4CAF7D', fontSize: 8.5, textAlign: 'right', marginTop: 4 } }, `Payé par carte le ${data.dateEmission}`),
+          e(Text, { style: styles.gras }, L('Net payé', 'Net paid')), e(Text, { style: styles.gras }, argent(net))) : null,
+        e(Text, { style: { color: '#4CAF7D', fontSize: 8.5, textAlign: 'right', marginTop: 4 } }, L(`Payé par carte le ${data.dateEmission}`, 'Paid by card')),
       ),
-      e(Text, { style: styles.pied, fixed: true }, `Merci!  ·  ${EMETTEUR.nom}  ·  info@acceslybertech.com  ·  Facture générée le ${data.dateGeneration}`),
+      e(Text, { style: styles.pied, fixed: true }, `${L('Merci!', 'Thank you!')}  ·  ${EMETTEUR.nom}  ·  info@acceslybertech.com  ·  ${L('Facture générée le', 'Generated on')} ${data.dateGeneration}`),
     ),
   )
 }
@@ -181,8 +188,9 @@ function infosClient(c: any) {
 const somme = (lignes: any[], champ: string) => lignes.reduce((s, l) => s + Number(l[champ] ?? 0), 0)
 
 // Fabrique le PDF d'une facture. compteId : le propriétaire de l'achat (personne d'autre ne peut l'obtenir)
-export async function genererFacture(type: TypeFacture, id: string, compteId: string): Promise<ResultatFacture> {
+export async function genererFacture(type: TypeFacture, id: string, compteId: string, langue: Langue = 'fr'): Promise<ResultatFacture> {
   let data: DonneesFacture
+  const L = bilingue(langue)
 
   if (type === 'billet') {
     const { data: billet } = await supabaseAdmin
@@ -215,8 +223,8 @@ export async function genererFacture(type: TypeFacture, id: string, compteId: st
       dateEmission: dateLongue(premier.created_at),
       client: infosClient(billet.comptes),
       lignes: billets.map((b: any) => ({
-        titre: `Billet — ${b.evenements?.nom ?? 'Événement'}`,
-        detail: `${b.evenements?.date_debut ? dateLongue(b.evenements.date_debut) + '  ·  ' : ''}Billet pour : ${b.nom_pci}${b.mode_participation === 'virtuel' ? '  ·  Virtuel' : ''}`,
+        titre: `${L('Billet', 'Ticket')} — ${b.evenements?.nom ?? 'Événement'}`,
+        detail: `${b.evenements?.date_debut ? dateLongue(b.evenements.date_debut) + '  ·  ' : ''}${L('Billet pour', 'Ticket for')} : ${b.nom_pci}${b.mode_participation === 'virtuel' ? `  ·  ${L('Virtuel', 'Virtual')}` : ''}`,
         prix: Number(b.prix_paye ?? 0),
         rembourse: b.statut === 'rembourse',
       })),
@@ -227,6 +235,7 @@ export async function genererFacture(type: TypeFacture, id: string, compteId: st
       total: billets.reduce((s: number, b: any) => s + Number(b.prix_total ?? b.prix_paye ?? 0), 0),
       rembourse: billets.filter((b: any) => b.statut === 'rembourse').reduce((s: number, b: any) => s + Number(b.prix_total ?? b.prix_paye ?? 0), 0),
       dateGeneration: dateLongue(new Date().toISOString()),
+      langue,
     }
   } else {
     const { data: banquet } = await supabaseAdmin
@@ -246,7 +255,7 @@ export async function genererFacture(type: TypeFacture, id: string, compteId: st
       client: infosClient(banquet.comptes),
       lignes: [{
         titre: `${banquet.banquets?.nom ?? 'Banquet'} — ${banquet.banquets?.evenement?.nom ?? ''}`,
-        detail: `${dateEv ? dateLongue(dateEv) + '  ·  ' : ''}Banquet pour : ${banquet.nom_pci}`,
+        detail: `${dateEv ? dateLongue(dateEv) + '  ·  ' : ''}${L('Banquet pour', 'Banquet for')} : ${banquet.nom_pci}`,
         prix: Number(banquet.prix_paye ?? 0),
         rembourse: banquet.statut === 'rembourse',
       }],
@@ -257,6 +266,7 @@ export async function genererFacture(type: TypeFacture, id: string, compteId: st
       total,
       rembourse: banquet.statut === 'rembourse' ? total : 0,
       dateGeneration: dateLongue(new Date().toISOString()),
+      langue,
     }
   }
 

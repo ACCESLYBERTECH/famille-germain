@@ -11,3 +11,9 @@ export async function getLangue(): Promise<Langue> {
 export async function getT() {
   return dict(await getLangue())
 }
+
+// Langue du cookie seulement si la personne a déjà choisi (sinon null)
+export async function langueCookie(): Promise<Langue | null> {
+  const valeur = (await cookies()).get(COOKIE_LANGUE)?.value
+  return estLangue(valeur) ? valeur : null
+}

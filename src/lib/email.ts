@@ -15,12 +15,12 @@ const FROM = process.env.FROM_EMAIL!
 const ADMIN = process.env.ADMIN_EMAIL!
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL!
 
-export async function envoyerBienvenuePCI(prenom: string, nom: string, email: string) {
+export async function envoyerBienvenuePCI(prenom: string, nom: string, email: string, langue: Langue = 'fr') {
   await resend.emails.send({
     from: FROM,
     to: email,
-    subject: 'Bienvenue dans le Yager Group – Famille Germain!',
-    react: BienvenuePCI({ prenom, nom }),
+    subject: dict(langue).courriels.bienvenue.sujet,
+    react: BienvenuePCI({ prenom, nom, langue }),
   })
 }
 
@@ -34,14 +34,17 @@ export async function envoyerConfirmationBillet(params: {
   prix: string
   typeAchat?: 'billet' | 'banquet'
   factures?: { nomFichier: string; pdf: Buffer }[]
+  langue?: Langue
 }) {
   const factures = params.factures ?? []
+  const langue = params.langue ?? 'fr'
+  const tc = dict(langue).courriels.confirmation
   await resend.emails.send({
     from: FROM,
     to: params.email,
     subject: params.typeAchat === 'banquet'
-      ? `Votre place au banquet est confirmée — ${params.evenement}`
-      : `Votre billet pour ${params.evenement} est confirmé!`,
+      ? tc.sujetBanquet(params.evenement)
+      : tc.sujetBillet(params.evenement),
     react: ConfirmationBillet({
       prenom: params.prenom,
       nom: params.nom,
@@ -52,6 +55,7 @@ export async function envoyerConfirmationBillet(params: {
       codeQR: '',
       typeAchat: params.typeAchat ?? 'billet',
       facturesJointes: factures.length,
+      langue,
     }),
     ...(factures.length > 0 ? { attachments: factures.map(f => ({ filename: f.nomFichier, content: f.pdf })) } : {}),
   })
@@ -93,17 +97,20 @@ export async function envoyerConfirmationRemboursement(params: {
   evenement: string
   ville: string
   montant: string
+  langue?: Langue
 }) {
+  const langue = params.langue ?? 'fr'
   await resend.emails.send({
     from: FROM,
     to: params.email,
-    subject: `Remboursement traité – ${params.evenement}`,
+    subject: dict(langue).courriels.remboursement.sujet(params.evenement),
     react: ConfirmationRemboursement({
       prenom: params.prenom,
       nom: params.nom,
       evenement: params.evenement,
       ville: params.ville,
       montant: params.montant,
+      langue,
     }),
   })
 }
@@ -184,12 +191,13 @@ export async function envoyerRapportBilletsLeader(params: {
 }
 
 // Mot de passe oublié — envoyé par le site (et non par Supabase)
-export async function envoyerReinitialisationMotDePasse(params: { email: string; prenom: string; lien: string }) {
+export async function envoyerReinitialisationMotDePasse(params: { email: string; prenom: string; lien: string; langue?: Langue }) {
+  const langue = params.langue ?? 'fr'
   const { error } = await resend.emails.send({
     from: FROM,
     to: params.email,
-    subject: 'Réinitialisation de votre mot de passe',
-    react: ReinitialisationMotDePasse({ prenom: params.prenom, lien: params.lien }),
+    subject: dict(langue).courriels.motDePasse.sujet,
+    react: ReinitialisationMotDePasse({ prenom: params.prenom, lien: params.lien, langue }),
   })
   if (error) throw new Error(error.message)
 }

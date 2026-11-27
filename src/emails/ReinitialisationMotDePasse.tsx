@@ -1,15 +1,17 @@
 import * as React from 'react'
 import Gabarit, { Paragraphe, Bouton, Note } from './Gabarit'
+import { dict, type Langue } from '@/i18n'
 
-export default function ReinitialisationMotDePasse({ prenom = '', lien = '' }: { prenom?: string; lien: string }) {
+export default function ReinitialisationMotDePasse({ prenom = '', lien = '', langue = 'fr' }: { prenom?: string; lien: string; langue?: Langue }) {
+  const tm = dict(langue).courriels.motDePasse
   return (
-    <Gabarit apercu="Choisissez un nouveau mot de passe pour votre compte" titre="Réinitialisation du mot de passe">
-      <Paragraphe>Bonjour{prenom ? ` ${prenom}` : ''},</Paragraphe>
-      <Paragraphe>Vous avez demandé à réinitialiser le mot de passe de votre compte sur la plateforme du Yager Group – Famille Germain.</Paragraphe>
-      <Paragraphe>Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe :</Paragraphe>
-      <Bouton href={lien}>Choisir un nouveau mot de passe</Bouton>
-      <Note>⏱️ Pour votre sécurité, ce lien expire dans 1 heure et ne peut être utilisé qu&apos;une seule fois.</Note>
-      <Note>Vous n&apos;avez pas fait cette demande? Ignorez simplement ce courriel : votre mot de passe actuel reste inchangé.</Note>
+    <Gabarit langue={langue} apercu={tm.apercu} titre={tm.titre}>
+      <Paragraphe>{tm.bonjour(prenom)}</Paragraphe>
+      <Paragraphe>{tm.texte}</Paragraphe>
+      <Paragraphe>{tm.cliquez}</Paragraphe>
+      <Bouton href={lien}>{tm.bouton}</Bouton>
+      <Note>{tm.expire}</Note>
+      <Note>{tm.ignorer}</Note>
     </Gabarit>
   )
 }

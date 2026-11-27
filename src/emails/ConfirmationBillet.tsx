@@ -1,5 +1,7 @@
 import * as React from 'react'
 import Gabarit, { Paragraphe, Bouton, Encadre, LigneEncadre, Note, APP_URL } from './Gabarit'
+import { dict, type Langue } from '@/i18n'
+import { formatArgent } from '@/i18n/format'
 
 interface ConfirmationBilletProps {
   prenom: string
@@ -11,36 +13,32 @@ interface ConfirmationBilletProps {
   codeQR: string
   typeAchat?: 'billet' | 'banquet'
   facturesJointes?: number
+  langue?: Langue
 }
 
-export default function ConfirmationBillet({ prenom = 'Prénom', nom = 'Nom', evenement = 'Événement', ville = 'Ville', date = 'Date', prix = '0.00', typeAchat = 'billet', facturesJointes = 0 }: ConfirmationBilletProps) {
+export default function ConfirmationBillet({ prenom = 'Prénom', nom = 'Nom', evenement = 'Événement', ville = 'Ville', date = 'Date', prix = '0.00', typeAchat = 'billet', facturesJointes = 0, langue = 'fr' }: ConfirmationBilletProps) {
+  const t = dict(langue).courriels
+  const tc = t.confirmation
   const banquet = typeAchat === 'banquet'
   return (
     <Gabarit
-      apercu={banquet ? `Votre place au banquet est confirmée — ${evenement}` : `Votre billet pour ${evenement} est confirmé`}
-      titre={banquet ? 'Votre banquet est confirmé ✓' : 'Votre billet est confirmé ✓'}
+      langue={langue}
+      apercu={banquet ? tc.sujetBanquet(evenement) : tc.apercuBillet(evenement)}
+      titre={banquet ? tc.titreBanquet : tc.titreBillet}
     >
-      <Paragraphe>Bonjour {prenom} {nom},</Paragraphe>
-      <Paragraphe>
-        {banquet
-          ? <>Merci! Votre place au banquet suivant est confirmée.</>
-          : <>Merci! Votre billet pour l&apos;événement suivant est confirmé.</>}
-      </Paragraphe>
+      <Paragraphe>{t.bonjour(`${prenom} ${nom}`)}</Paragraphe>
+      <Paragraphe>{banquet ? tc.merciBanquet : tc.merciBillet}</Paragraphe>
       <Encadre>
-        <LigneEncadre libelle={banquet ? 'Banquet' : 'Événement'} valeur={evenement} />
-        {ville && <LigneEncadre libelle="Lieu" valeur={ville} />}
-        {date && <LigneEncadre libelle="Date" valeur={date} />}
-        <LigneEncadre libelle="Prix" valeur={prix === '0.00' ? 'Sans frais' : `${prix} $`} />
+        <LigneEncadre libelle={banquet ? tc.banquet : tc.evenement} valeur={evenement} />
+        {ville && <LigneEncadre libelle={tc.lieu} valeur={ville} />}
+        {date && <LigneEncadre libelle={tc.date} valeur={date} />}
+        <LigneEncadre libelle={tc.prix} valeur={Number(prix) === 0 ? tc.sansFrais : formatArgent(Number(prix), langue)} />
       </Encadre>
       <Paragraphe>
-        Votre <strong>code QR</strong> vous attend dans la section <strong>Mes billets</strong>. Présentez-le à l&apos;entrée le jour de l&apos;événement.
+        {tc.qr1} <strong>{tc.qrFort}</strong> {tc.qr2} <strong>{tc.qrFort2}</strong>{tc.qr3}
       </Paragraphe>
-      <Bouton href={`${APP_URL}/evenements/mes-billets`}>Voir mes billets</Bouton>
-      <Note>
-        {facturesJointes > 0
-          ? <>{facturesJointes > 1 ? 'Vos factures sont jointes' : 'Votre facture est jointe'} à ce courriel (PDF). Vous les retrouverez aussi en tout temps dans « Mes factures ».</>
-          : <>Vos factures sont disponibles en tout temps dans « Mes factures ».</>}
-      </Note>
+      <Bouton href={`${APP_URL}/evenements/mes-billets`}>{tc.bouton}</Bouton>
+      <Note>{facturesJointes > 0 ? tc.facturesJointes(facturesJointes) : tc.facturesDispo}</Note>
     </Gabarit>
   )
 }

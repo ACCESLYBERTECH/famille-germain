@@ -90,14 +90,16 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
     // Courriel de confirmation avec la facture PDF jointe
     if (compte?.courriel && banquetCree?.id) {
       try {
-        const f = await genererFacture('banquet', banquetCree.id, user.id)
+        const langueAchat = await getLangue()
+        const f = await genererFacture('banquet', banquetCree.id, user.id, langueAchat)
         await envoyerConfirmationBillet({
           prenom: compte.prenom_1,
           nom: compte.nom_1,
           email: compte.courriel,
-          evenement: `${banquet?.nom ?? 'Banquet'} — ${banquet?.evenement?.nom ?? ''}`,
+          evenement: `${texteLangue(langueAchat, banquet?.nom, banquet?.nom_en) || 'Banquet'} — ${texteLangue(langueAchat, banquet?.evenement?.nom, banquet?.evenement?.nom_en)}`,
           ville: '',
-          date: banquet?.evenement?.date_debut ? new Date(banquet.evenement.date_debut).toLocaleDateString('fr-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '',
+          date: banquet?.evenement?.date_debut ? dateLongue(banquet.evenement.date_debut.split('T')[0], langueAchat) : '',
+          langue: langueAchat,
           prix: prixTotal.toFixed(2),
           typeAchat: 'banquet',
           factures: 'erreur' in f ? [] : [{ nomFichier: f.nomFichier, pdf: f.pdf }],
@@ -170,4 +172,4 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
       </div>
     </div>
   )
-}
+}

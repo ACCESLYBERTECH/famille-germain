@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { langueCookie } from '@/i18n/serveur'
+import { estLangue } from '@/i18n'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { envoyerReinitialisationMotDePasse } from '@/lib/email'
 
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
     const emailEchappe = email.replace(/[\\%_]/g, '\\$&')
     const { data: compte } = await supabaseAdmin
       .from('comptes')
-      .select('prenom_1, statut')
+      .select('prenom_1, statut, langue')
       .ilike('courriel', emailEchappe)
       .maybeSingle()
     if (!compte || compte.statut === 'refuse') return reponse
@@ -58,7 +60,9 @@ export async function POST(request: Request) {
     }
 
     const url = `${adresseSite(request)}/reinitialiser-mot-de-passe?token_hash=${encodeURIComponent(lien.properties.hashed_token)}&type=recovery`
-    await envoyerReinitialisationMotDePasse({ email, prenom: compte.prenom_1 ?? '', lien: url })
+    // La langue choisie sur ce navigateur, sinon celle du compte
+    const langue = (await langueCookie()) ?? (estLangue(compte.langue) ? compte.langue : 'fr')
+    await envoyerReinitialisationMotDePasse({ email, prenom: compte.prenom_1 ?? '', lien: url, langue })
 
     return reponse
   } catch (error: any) {

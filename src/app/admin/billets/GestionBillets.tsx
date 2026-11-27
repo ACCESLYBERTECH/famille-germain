@@ -189,7 +189,7 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
     await fetch('/api/emails/confirmation-billet-offert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prenom: selectedPCI.prenom_1, nom: selectedPCI.nom_1, email: selectedPCI.courriel, evenement: evenement.nom, ville: '' }),
+      body: JSON.stringify({ prenom: selectedPCI.prenom_1, nom: selectedPCI.nom_1, email: selectedPCI.courriel, evenement: evenement.nom, evenementId: evenement.id, ville: '' }),
     })
 
     setEnvoiBillet(false)
@@ -465,4 +465,4 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       )}
     </div>
   )
-}
+}

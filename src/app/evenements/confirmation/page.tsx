@@ -110,7 +110,7 @@ export default async function ConfirmationPage({ searchParams }: Props) {
     // Un seul achat = une seule facture (une ligne par billet)
     if (idsBilletsCrees.length > 0) {
       try {
-        const f = await genererFacture('billet', idsBilletsCrees[0], user.id)
+        const f = await genererFacture('billet', idsBilletsCrees[0], user.id, await getLangue())
         if (!('erreur' in f)) factures.push({ nomFichier: f.nomFichier, pdf: f.pdf })
       } catch (e) {
         console.error('Facture PDF non jointe:', e)
@@ -121,10 +121,11 @@ export default async function ConfirmationPage({ searchParams }: Props) {
       prenom: compte.prenom_1,
       nom: compte.nom_1,
       email: compte.courriel,
-      evenement: evenement.nom,
+      evenement: texteLangue(await getLangue(), evenement.nom, evenement.nom_en),
       ville: '',
-      date: new Date(evenement.date_debut).toLocaleDateString('fr-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+      date: dateLongue(evenement.date_debut.split('T')[0], await getLangue()),
       prix: prixTotalMeta.toFixed(2),
+      langue: await getLangue(),
     })
 
     await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/emails/notification-admin`, {
@@ -216,4 +217,4 @@ export default async function ConfirmationPage({ searchParams }: Props) {
       </div>
     </div>
   )
-}
+}
