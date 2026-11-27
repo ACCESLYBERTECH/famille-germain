@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
+import { useT } from '@/i18n/client'
+import ChoixLangue from '@/components/ChoixLangue'
 
 export default function ConnexionPage() {
   const [identifiant, setIdentifiant] = useState('')
@@ -9,6 +11,7 @@ export default function ConnexionPage() {
   const [erreur, setErreur] = useState('')
   const [chargement, setChargement] = useState(false)
   const supabase = createClient()
+  const t = useT()
 
   async function handleConnexion() {
     setChargement(true)
@@ -26,7 +29,7 @@ export default function ConnexionPage() {
       const data = await res.json()
 
       if (!res.ok) {
-        setErreur(data.error ?? 'Identifiant introuvable.')
+        setErreur(data.error ?? t.connexion.identifiantIntrouvable)
         setChargement(false)
         return
       }
@@ -40,12 +43,14 @@ export default function ConnexionPage() {
     })
 
     if (error) {
-      setErreur('Identifiant ou mot de passe incorrect.')
+      setErreur(t.connexion.erreurIdentifiants)
       setChargement(false)
       return
     }
 
-    await new Promise(r => setTimeout(r, 500))
+    // Langue : garde celle choisie avant la connexion, sinon reprend celle de la fiche (nouvel appareil)
+    await fetch('/api/langue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sync: true }) }).catch(() => null)
+    await new Promise(r => setTimeout(r, 300))
     window.location.href = '/'
   }
 
@@ -54,31 +59,32 @@ export default function ConnexionPage() {
       <div className="bg-white rounded-2xl shadow-lg overflow-hidden w-full max-w-md">
 
         {/* En-tête navy : Yager Group en premier et plus gros, puis Famille Germain « Membre du Yager Group » */}
-        <div className="flex flex-col items-center gap-3 sm:gap-4 py-6 sm:py-7 px-4 sm:px-8" style={{ backgroundColor: '#1A2535' }}>
+        <div className="relative flex flex-col items-center gap-3 sm:gap-4 py-6 sm:py-7 px-4 sm:px-8" style={{ backgroundColor: '#1A2535' }}>
+          <ChoixLangue className="absolute top-3 right-3" />
           <img src="/logo-yager.png" alt="Yager Group" className="h-16 sm:h-20 w-auto max-w-full object-contain" />
           <div className="w-3/5 h-px" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
           <div className="flex flex-col items-center">
-            <img src="/logo-germain.png" alt="La Famille Germain" className="h-9 sm:h-11 w-auto object-contain" />
-            <span className="text-xs tracking-wide mt-1" style={{ color: '#C9A84C' }}>Membre du Yager Group</span>
+            <img src="/logo-germain.png" alt={t.commun.famille} className="h-9 sm:h-11 w-auto object-contain" />
+            <span className="text-xs tracking-wide mt-1" style={{ color: '#C9A84C' }}>{t.commun.membreYager}</span>
           </div>
         </div>
 
         {/* Contenu */}
         <div className="p-6 sm:p-8">
           <div className="text-center mb-8">
-            <p className="text-sm" style={{ color: '#666666' }}>Espace membres</p>
+            <p className="text-sm" style={{ color: '#666666' }}>{t.connexion.espaceMembres}</p>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>Courriel ou identifiant</label>
-              <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={identifiant} onChange={e => setIdentifiant(e.target.value)} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="votre@courriel.com" />
+              <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>{t.connexion.identifiant}</label>
+              <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={identifiant} onChange={e => setIdentifiant(e.target.value)} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder={t.commun.placeholderCourriel} />
             </div>
 
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="block text-sm font-medium" style={{ color: '#1A2535' }}>Mot de passe</label>
-                <a href="/mot-de-passe-oublie" className="text-xs hover:underline" style={{ color: '#2E86C1' }}>Mot de passe oublié?</a>
+                <label className="block text-sm font-medium" style={{ color: '#1A2535' }}>{t.connexion.motDePasse}</label>
+                <a href="/mot-de-passe-oublie" className="text-xs hover:underline" style={{ color: '#2E86C1' }}>{t.connexion.oublie}</a>
               </div>
               <input type="password" autoComplete="current-password" value={motDePasse} onChange={e => setMotDePasse(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleConnexion()} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
             </div>
@@ -86,12 +92,12 @@ export default function ConnexionPage() {
             {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
 
             <button onClick={handleConnexion} disabled={chargement} className="w-full py-3 rounded-lg text-white font-medium text-sm transition-opacity hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-              {chargement ? 'Connexion...' : 'Se connecter'}
+              {chargement ? t.connexion.connexionEnCours : t.connexion.seConnecter}
             </button>
 
             <p className="text-center text-sm" style={{ color: '#666666' }}>
-              Pas encore de compte ?{' '}
-              <a href="/inscription" style={{ color: '#2E86C1' }} className="font-medium hover:underline whitespace-nowrap">Créer un compte</a>
+              {t.connexion.pasDeCompte}{' '}
+              <a href="/inscription" style={{ color: '#2E86C1' }} className="font-medium hover:underline whitespace-nowrap">{t.connexion.creerCompte}</a>
             </p>
           </div>
         </div>
@@ -99,4 +105,4 @@ export default function ConnexionPage() {
       </div>
     </div>
   )
-}
+}

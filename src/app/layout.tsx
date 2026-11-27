@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { getLangue } from "@/i18n/serveur";
+import { LangueProvider } from "@/i18n/client";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,17 +19,18 @@ export const metadata: Metadata = {
   description: "Plateforme des PCI du Yager Group – Famille Germain : événements, billets, documents.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const langue = await getLangue();
   return (
     <html
-      lang="fr"
+      lang={langue}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col"><LangueProvider langue={langue}>{children}</LangueProvider></body>
     </html>
   );
 }

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import CompteNonActif from '@/components/CompteNonActif'
 import CarrouselAccueil from './CarrouselAccueil'
+import { getT } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -77,16 +78,19 @@ export default async function AccueilPage() {
     return { id: img.id, url: img.url, ordre: img.ordre, lien: lienValide ? img.lien : null, texte_bouton: lienValide ? img.texte_bouton ?? null : null }
   })
 
+  const t = await getT()
+  const noms = compte?.prenom_2?.trim() ? `${compte.prenom_1} ${t.accueil.et} ${compte.prenom_2.trim()}` : (compte?.prenom_1 ?? '')
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: '#1A2535' }}>Bonjour, {compte?.prenom_2?.trim() ? `${compte.prenom_1} et ${compte.prenom_2.trim()}` : compte?.prenom_1}! 👋</h1>
-          <p className="text-gray-500 mt-1">Bienvenue sur la plateforme Yager Group – Famille Germain</p>
+          <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: '#1A2535' }}>{t.accueil.bonjour(noms)}</h1>
+          <p className="text-gray-500 mt-1">{t.accueil.bienvenue}</p>
         </div>
         <CarrouselAccueil photoLeader={photoLeader} images={carrouselImages ?? []} prenom={compte?.prenom_1 ?? ''} />
       </div>
     </div>
   )
-}
+}

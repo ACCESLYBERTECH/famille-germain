@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-
-const ETAPES = ['Compte', 'Coordonnées', 'Amway', 'Confirmation']
+import { useLangue, useT } from '@/i18n/client'
+import ChoixLangue from '@/components/ChoixLangue'
+import TexteConditions from '@/components/TexteConditions'
 
 interface Leader {
   id: string
@@ -39,6 +40,12 @@ export default function InscriptionPage() {
   const [leaders, setLeaders] = useState<Leader[]>([])
   const [modalConditions, setModalConditions] = useState(false)
   const router = useRouter()
+  const langue = useLangue()
+  const t = useT()
+  const ti = t.inscription
+  const ETAPES = ti.etapes
+  const libellePays = (p: string) => ti.paysLibelles[p] ?? p
+  const libelleProvince = (p: string) => ti.provincesLibelles[p] ?? p
 
   const [form, setForm] = useState({
     prenom_1: '', nom_1: '', courriel: '', mot_de_passe: '', telephone: '',
@@ -53,7 +60,8 @@ export default function InscriptionPage() {
   useEffect(() => {
     fetch('/api/public/leaders')
       .then(r => r.json())
-      .then(data => setLeaders(data ?? []))
+      .then(data => setLeaders(Array.isArray(data) ? data : []))
+      .catch(() => setLeaders([]))
   }, [])
 
   function updatePays(pays: string) {
@@ -68,28 +76,28 @@ export default function InscriptionPage() {
     setErreur('')
     if (etape === 1) {
       if (!form.prenom_1 || !form.nom_1 || !form.courriel || !form.mot_de_passe || !form.telephone) {
-        setErreur('Veuillez remplir tous les champs.'); return false
+        setErreur(t.commun.remplirTousLesChamps); return false
       }
       if (form.mot_de_passe.length < 8) {
-        setErreur('Le mot de passe doit contenir au moins 8 caractères.'); return false
+        setErreur(t.commun.motDePasseMin); return false
       }
     }
     if (etape === 2) {
       if (!form.adresse || !form.ville || !form.code_postal || !form.province) {
-        setErreur('Veuillez remplir tous les champs.'); return false
+        setErreur(t.commun.remplirTousLesChamps); return false
       }
     }
     if (etape === 3) {
       if (!form.numero_amway || !form.date_inscription_amway) {
-        setErreur('Veuillez remplir tous les champs.'); return false
+        setErreur(t.commun.remplirTousLesChamps); return false
       }
       if (!form.leader_id) {
-        setErreur('Veuillez sélectionner votre leader.'); return false
+        setErreur(ti.erreurLeader); return false
       }
     }
     if (etape === 4) {
       if (!form.consentement_communications || !form.consentement_conditions || !form.consentement_exactitude) {
-        setErreur('Veuillez accepter les trois consentements.'); return false
+        setErreur(ti.erreurConsentements); return false
       }
     }
     return true
@@ -109,7 +117,7 @@ export default function InscriptionPage() {
     const resultat = await res.json().catch(() => ({}))
 
     if (!res.ok) {
-      setErreur(resultat.error ?? 'Erreur lors de la création du compte.')
+      setErreur(resultat.error ?? ti.erreurCreation)
       setChargement(false)
       return
     }
@@ -136,37 +144,39 @@ export default function InscriptionPage() {
     if (form.pays === 'Canada') {
       return (
         <select className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.province} onChange={e => update('province', e.target.value)}>
-          <option value="">Sélectionner une province...</option>
-          {PROVINCES_CANADA.map(p => <option key={p}>{p}</option>)}
+          <option value="">{ti.choisirProvince}</option>
+          {PROVINCES_CANADA.map(p => <option key={p} value={p}>{libelleProvince(p)}</option>)}
         </select>
       )
     }
     if (form.pays === 'États-Unis') {
       return (
         <select className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.province} onChange={e => update('province', e.target.value)}>
-          <option value="">Sélectionner un état...</option>
+          <option value="">{ti.choisirEtat}</option>
           {ETATS_USA.map(e => <option key={e}>{e}</option>)}
         </select>
       )
     }
     return (
-      <input className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="Province / Région / État" value={form.province} onChange={e => update('province', e.target.value)} />
+      <input className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder={ti.placeholderRegion} value={form.province} onChange={e => update('province', e.target.value)} />
     )
   }
 
   function labelProvince() {
-    if (form.pays === 'États-Unis') return 'État *'
-    if (form.pays === 'Canada') return 'Province *'
-    return 'Province / Région *'
+    if (form.pays === 'États-Unis') return ti.etat
+    if (form.pays === 'Canada') return ti.province
+    return ti.provinceRegion
   }
 
   return (
     <div className="min-h-screen py-10 px-4" style={{ backgroundColor: '#F5F3EE' }}>
       <div className="max-w-lg mx-auto">
 
+        <div className="flex justify-end mb-2"><ChoixLangue fond="clair" /></div>
+
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold" style={{ color: '#1A2535' }}>Créer un compte</h1>
-          <p className="text-sm mt-1" style={{ color: '#666666' }}>Yager Group – Famille Germain</p>
+          <h1 className="text-2xl font-bold" style={{ color: '#1A2535' }}>{ti.titre}</h1>
+          <p className="text-sm mt-1" style={{ color: '#666666' }}>{t.commun.marque}</p>
         </div>
 
         <div className="flex items-center justify-between mb-8">
@@ -191,27 +201,27 @@ export default function InscriptionPage() {
 
           {etape === 1 && (
             <div className="space-y-4">
-              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>Informations du compte</h2>
+              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>{ti.infosCompte}</h2>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass} style={{ color: '#1A2535' }}>Prénom *</label>
+                  <label className={labelClass} style={{ color: '#1A2535' }}>{ti.prenom} *</label>
                   <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.prenom_1} onChange={e => update('prenom_1', e.target.value)} />
                 </div>
                 <div>
-                  <label className={labelClass} style={{ color: '#1A2535' }}>Nom *</label>
+                  <label className={labelClass} style={{ color: '#1A2535' }}>{ti.nom} *</label>
                   <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.nom_1} onChange={e => update('nom_1', e.target.value)} />
                 </div>
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Courriel *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.courriel} *</label>
                 <input type="email" className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.courriel} onChange={e => update('courriel', e.target.value)} />
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Mot de passe * (min. 8 caractères)</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.motDePasse}</label>
                 <input type="password" className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.mot_de_passe} onChange={e => update('mot_de_passe', e.target.value)} />
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Téléphone *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.telephone} *</label>
                 <input type="tel" className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.telephone} onChange={e => update('telephone', e.target.value)} />
               </div>
             </div>
@@ -219,30 +229,25 @@ export default function InscriptionPage() {
 
           {etape === 2 && (
             <div className="space-y-4">
-              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>Coordonnées</h2>
+              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>{ti.coordonnees}</h2>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Adresse *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.adresse} *</label>
                 <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.adresse} onChange={e => update('adresse', e.target.value)} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass} style={{ color: '#1A2535' }}>Ville *</label>
+                  <label className={labelClass} style={{ color: '#1A2535' }}>{ti.ville} *</label>
                   <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.ville} onChange={e => update('ville', e.target.value)} />
                 </div>
                 <div>
-                  <label className={labelClass} style={{ color: '#1A2535' }}>Code postal *</label>
+                  <label className={labelClass} style={{ color: '#1A2535' }}>{ti.codePostal} *</label>
                   <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.code_postal} onChange={e => update('code_postal', e.target.value)} />
                 </div>
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Pays</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.pays}</label>
                 <select className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.pays} onChange={e => updatePays(e.target.value)}>
-                  <option>Canada</option>
-                  <option>États-Unis</option>
-                  <option>France</option>
-                  <option>Belgique</option>
-                  <option>Suisse</option>
-                  <option>Autre</option>
+                  {['Canada', 'États-Unis', 'France', 'Belgique', 'Suisse', 'Autre'].map(p => <option key={p} value={p}>{libellePays(p)}</option>)}
                 </select>
               </div>
               <div>
@@ -254,33 +259,33 @@ export default function InscriptionPage() {
 
           {etape === 3 && (
             <div className="space-y-4">
-              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>Informations Amway</h2>
+              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>{ti.infosAmway}</h2>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Numéro PCI Amway *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.numeroPci}</label>
                 <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.numero_amway} onChange={e => update('numero_amway', e.target.value)} />
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Date d'inscription Amway *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.dateInscriptionAmway}</label>
                 <input type="date" className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.date_inscription_amway} onChange={e => update('date_inscription_amway', e.target.value)} />
               </div>
               <div>
-                <label className={labelClass} style={{ color: '#1A2535' }}>Votre leader *</label>
+                <label className={labelClass} style={{ color: '#1A2535' }}>{ti.votreLeader}</label>
                 <select className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.leader_id} onChange={e => update('leader_id', e.target.value)}>
-                  <option value="">Sélectionner votre leader...</option>
+                  <option value="">{ti.choisirLeader}</option>
                   {leaders.map(l => (
                     <option key={l.id} value={l.id}>{nomLeader(l)}</option>
                   ))}
                 </select>
               </div>
               <div className="border-t pt-4 mt-4" style={{ borderColor: '#E0E0E0' }}>
-                <p className="font-medium text-sm mb-3" style={{ color: '#1A2535' }}>Co-PCI (conjoint — optionnel)</p>
+                <p className="font-medium text-sm mb-3" style={{ color: '#1A2535' }}>{ti.coPciOptionnel}</p>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className={labelClass} style={{ color: '#666666' }}>Prénom</label>
+                    <label className={labelClass} style={{ color: '#666666' }}>{ti.prenom}</label>
                     <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.prenom_2} onChange={e => update('prenom_2', e.target.value)} />
                   </div>
                   <div>
-                    <label className={labelClass} style={{ color: '#666666' }}>Nom</label>
+                    <label className={labelClass} style={{ color: '#666666' }}>{ti.nom}</label>
                     <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.nom_2} onChange={e => update('nom_2', e.target.value)} />
                   </div>
                 </div>
@@ -290,43 +295,43 @@ export default function InscriptionPage() {
 
           {etape === 4 && (
             <div className="space-y-4">
-              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>Confirmation</h2>
+              <h2 className="font-semibold text-lg mb-4" style={{ color: '#1A2535' }}>{ti.confirmation}</h2>
               <div className="rounded-lg p-4 text-sm space-y-2" style={{ backgroundColor: '#F5F3EE' }}>
-                <p><strong>Nom :</strong> {form.prenom_1} {form.nom_1}</p>
-                {form.prenom_2 && <p><strong>Co-PCI :</strong> {form.prenom_2} {form.nom_2}</p>}
-                <p><strong>Courriel :</strong> {form.courriel}</p>
-                <p><strong>Téléphone :</strong> {form.telephone}</p>
-                <p><strong>Adresse :</strong> {form.adresse}</p>
-                <p><strong>Ville :</strong> {form.ville}, {form.province}, {form.pays}</p>
-                <p><strong>Code postal :</strong> {form.code_postal}</p>
-                <p><strong>Numéro Amway :</strong> {form.numero_amway}</p>
-                <p><strong>Date d'inscription Amway :</strong> {form.date_inscription_amway ? new Date(form.date_inscription_amway).toLocaleDateString('fr-CA') : ''}</p>
-                {leaderSelectionne && <p><strong>Leader :</strong> {nomLeader(leaderSelectionne)}</p>}
+                <p><strong>{ti.resumeNom}</strong> {form.prenom_1} {form.nom_1}</p>
+                {form.prenom_2 && <p><strong>{ti.resumeCoPci}</strong> {form.prenom_2} {form.nom_2}</p>}
+                <p><strong>{ti.resumeCourriel}</strong> {form.courriel}</p>
+                <p><strong>{ti.resumeTelephone}</strong> {form.telephone}</p>
+                <p><strong>{ti.resumeAdresse}</strong> {form.adresse}</p>
+                <p><strong>{ti.resumeVille}</strong> {form.ville}, {libelleProvince(form.province)}, {libellePays(form.pays)}</p>
+                <p><strong>{ti.resumeCodePostal}</strong> {form.code_postal}</p>
+                <p><strong>{ti.resumeNumero}</strong> {form.numero_amway}</p>
+                <p><strong>{ti.resumeDateAmway}</strong> {form.date_inscription_amway ? new Date(form.date_inscription_amway + 'T12:00:00').toLocaleDateString(langue === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p>
+                {leaderSelectionne && <p><strong>{ti.resumeLeader}</strong> {nomLeader(leaderSelectionne)}</p>}
               </div>
 
               <div className="space-y-3 pt-2">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input type="checkbox" className="mt-1 flex-shrink-0" checked={form.consentement_communications} onChange={e => update('consentement_communications', e.target.checked)} />
                   <span className="text-sm" style={{ color: '#1A2535' }}>
-                    J'accepte de recevoir des communications du Yager Group – Famille Germain.
+                    {ti.consentementCommunications}
                   </span>
                 </label>
 
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input type="checkbox" className="mt-1 flex-shrink-0" checked={form.consentement_conditions} onChange={e => update('consentement_conditions', e.target.checked)} />
                   <span className="text-sm" style={{ color: '#1A2535' }}>
-                    J'ai lu et j'accepte les{' '}
+                    {ti.consentementConditionsAvant}{' '}
                     <button type="button" onClick={() => setModalConditions(true)} className="underline font-medium" style={{ color: '#C9A84C' }}>
-                      conditions d'utilisation
+                      {ti.consentementConditionsLien}
                     </button>
-                    {' '}de la plateforme.
+                    {ti.consentementConditionsApres === '.' ? '.' : ` ${ti.consentementConditionsApres}`}
                   </span>
                 </label>
 
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input type="checkbox" className="mt-1 flex-shrink-0" checked={form.consentement_exactitude} onChange={e => update('consentement_exactitude', e.target.checked)} />
                   <span className="text-sm" style={{ color: '#1A2535' }}>
-                    Je confirme que je suis un PCI affilié à Amway, que mon inscription Amway est complétée et que toutes les informations fournies sont exactes et véridiques.
+                    {ti.consentementExactitude}
                   </span>
                 </label>
               </div>
@@ -340,20 +345,20 @@ export default function InscriptionPage() {
           <div className="flex justify-between mt-6">
             {etape > 1 ? (
               <button onClick={() => setEtape(e => e - 1)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: '#666666', backgroundColor: '#F5F3EE' }}>
-                ← Retour
+                {ti.retour}
               </button>
             ) : (
               <a href="/connexion" className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: '#666666' }}>
-                Déjà un compte ?
+                {ti.dejaCompte}
               </a>
             )}
             {etape < 4 ? (
               <button onClick={handleSuivant} className="px-6 py-2 rounded-lg text-sm font-medium text-white" style={{ backgroundColor: '#C9A84C' }}>
-                Suivant →
+                {ti.suivant}
               </button>
             ) : (
               <button onClick={handleSoumettre} disabled={chargement} className="px-6 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#4CAF7D' }}>
-                {chargement ? 'Envoi...' : 'Créer mon compte'}
+                {chargement ? t.commun.envoi : ti.creerMonCompte}
               </button>
             )}
           </div>
@@ -368,76 +373,19 @@ export default function InscriptionPage() {
 
             {/* En-tête fixe */}
             <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: '#E0E0E0' }}>
-              <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>Conditions d'utilisation</h2>
+              <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>{t.conditions.titre}</h2>
               <button onClick={() => setModalConditions(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">✕</button>
             </div>
 
             {/* Contenu défilable */}
             <div className="overflow-y-auto px-6 py-4 flex-1 text-sm leading-relaxed space-y-6" style={{ color: '#1A2535' }}>
 
-              <p className="text-xs" style={{ color: '#999999' }}>Plateforme Yager Group – Famille Germain · Dernière mise à jour : juin 2026</p>
+              <p className="text-xs" style={{ color: '#999999' }}>{t.conditions.miseAJour}</p>
 
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>1. Admissibilité et affiliation Amway</h3>
-                <p>En créant un compte sur la plateforme ACCESLYBERTECH, vous confirmez que vous êtes un Propriétaire de Commerce Indépendant (PCI) dûment affilié à Amway Canada Corporation ou à une filiale reconnue d'Amway dans votre pays de résidence.</p>
-                <p className="mt-2">Vous confirmez également que votre inscription auprès d'Amway est complétée, active et en règle au moment de votre demande d'adhésion à cette plateforme. Toute modification à votre statut Amway doit être signalée à l'administrateur de la plateforme dans les meilleurs délais.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>2. Exactitude des informations</h3>
-                <p>Vous certifiez que toutes les informations fournies lors de votre inscription — incluant votre nom, prénom, adresse, numéro de PCI Amway, date d'inscription Amway, coordonnées et toute autre information demandée — sont exactes, complètes et véridiques au moment de leur soumission.</p>
-                <p className="mt-2">Vous vous engagez à maintenir vos informations à jour et à notifier l'administrateur de tout changement significatif. La plateforme se réserve le droit de suspendre ou de révoquer tout compte dont les informations s'avèrent inexactes, incomplètes ou frauduleuses.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>3. Accès et sécurité du compte</h3>
-                <p>Votre compte est strictement personnel et non transférable. Vous êtes responsable de maintenir la confidentialité de vos identifiants de connexion. Toute activité effectuée depuis votre compte est réputée avoir été effectuée par vous.</p>
-                <p className="mt-2">En cas de compromission de votre compte ou d'utilisation non autorisée, vous devez en informer immédiatement l'administrateur de la plateforme. ACCESLYBERTECH ne saurait être tenu responsable des dommages résultant d'un accès non autorisé dû à une négligence de votre part.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>4. Utilisation de la plateforme</h3>
-                <p>La plateforme ACCESLYBERTECH est réservée exclusivement aux PCIs membres du réseau Yager Group – Famille Germain. Elle est destinée à la gestion d'événements, à la communication interne et à la consultation de documents liés à vos activités Amway.</p>
-                <p className="mt-2">Il vous est strictement interdit de :</p>
-                <ul className="list-disc ml-5 mt-2 space-y-1">
-                  <li>Partager votre accès avec des tiers non autorisés</li>
-                  <li>Utiliser la plateforme à des fins commerciales autres que celles liées à vos activités Amway</li>
-                  <li>Reproduire, distribuer ou exploiter le contenu de la plateforme sans autorisation écrite</li>
-                  <li>Tenter d'accéder à des sections réservées à d'autres rôles ou utilisateurs</li>
-                </ul>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>5. Billets et événements</h3>
-                <p>L'achat de billets via la plateforme est soumis aux conditions tarifaires en vigueur au moment de la transaction. Les tarifs peuvent varier selon votre statut (sans frais, tarif régulier, paliers de prix) et selon la date d'achat.</p>
-                <p className="mt-2">Les remboursements sont traités conformément à la politique de remboursement d'ACCESLYBERTECH. Un billet remboursé ne peut pas être réutilisé. Les billets sont nominatifs et non transférables.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>6. Protection des renseignements personnels</h3>
-                <p>Les informations personnelles collectées lors de votre inscription sont utilisées exclusivement pour la gestion de votre compte, la communication d'événements et les activités liées au réseau Yager Group – Famille Germain.</p>
-                <p className="mt-2">Vos données ne seront pas vendues, louées ou partagées avec des tiers à des fins commerciales. Elles sont stockées de manière sécurisée conformément aux lois applicables en matière de protection des renseignements personnels au Canada (Loi 25) et dans votre juridiction de résidence.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>7. Communications</h3>
-                <p>En acceptant ces conditions, vous consentez à recevoir des communications électroniques de la part de la plateforme ACCESLYBERTECH, incluant des confirmations de billets, des annonces d'événements et des notifications administratives.</p>
-                <p className="mt-2">Vous pouvez retirer votre consentement aux communications marketing en tout temps en contactant l'administrateur de la plateforme.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>8. Modification et résiliation</h3>
-                <p>ACCESLYBERTECH se réserve le droit de modifier ces conditions d'utilisation en tout temps. Les modifications seront communiquées via la plateforme. La poursuite de l'utilisation de la plateforme après notification vaut acceptation des nouvelles conditions.</p>
-                <p className="mt-2">ACCESLYBERTECH se réserve le droit de suspendre ou de résilier tout compte qui contreviendrait aux présentes conditions, sans préavis et sans obligation de remboursement pour les services déjà rendus.</p>
-              </section>
-
-              <section>
-                <h3 className="font-bold mb-2" style={{ color: '#C9A84C' }}>9. Droit applicable</h3>
-                <p>Les présentes conditions d'utilisation sont régies par les lois de la province de Québec et les lois fédérales du Canada applicables. Tout litige sera soumis à la juridiction exclusive des tribunaux compétents du Québec.</p>
-              </section>
+              <TexteConditions langue={langue} />
 
               <p className="text-xs text-center pt-2" style={{ color: '#999999' }}>
-                © 2026 ACCESLYBERTECH INC. — Tous droits réservés
+                {t.conditions.droits}
               </p>
             </div>
 
@@ -448,7 +396,7 @@ export default function InscriptionPage() {
                 className="w-full py-2.5 rounded-lg text-sm font-medium text-white"
                 style={{ backgroundColor: '#C9A84C' }}
               >
-                J'ai lu et j'accepte les conditions d'utilisation ✓
+                {ti.accepterConditions}
               </button>
             </div>
 
@@ -458,4 +406,4 @@ export default function InscriptionPage() {
 
     </div>
   )
-}
+}

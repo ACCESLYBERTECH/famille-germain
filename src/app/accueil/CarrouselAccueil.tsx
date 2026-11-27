@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { useT } from '@/i18n/client'
 
 interface CarrouselImage {
   id: string
@@ -21,6 +22,7 @@ export default function CarrouselAccueil({ photoLeader, images, prenom }: Props)
   const [indexActif, setIndexActif] = useState(0)
   const [enPause, setEnPause] = useState(false)
   const router = useRouter()
+  const t = useT()
 
   const slides: { url: string; legende?: string; estLeader?: boolean; lien?: string | null; texteBouton?: string | null }[] = []
 
@@ -81,15 +83,15 @@ export default function CarrouselAccueil({ photoLeader, images, prenom }: Props)
             </div>
             <div className="w-1/2 h-full flex flex-col justify-center pl-3 pr-12 pb-6 sm:px-10 sm:pb-0" style={{ backgroundColor: '#1A2535' }}>
               <p className="text-[10px] sm:text-xs uppercase tracking-widest mb-1.5 sm:mb-3" style={{ color: '#C9A84C' }}>
-                {photoLeader?.estCouple ? 'Vos leaders' : 'Votre leader'}
+                {photoLeader?.estCouple ? t.accueil.vosLeaders : t.accueil.votreLeader}
               </p>
               <p className="text-sm sm:text-3xl font-bold text-white sm:mb-4 leading-tight">{slide.legende}</p>
               <div className="hidden sm:block w-12 h-0.5 mb-4" style={{ backgroundColor: '#C9A84C' }}></div>
-              <p className="hidden sm:block text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>Yager Group – Famille Germain</p>
+              <p className="hidden sm:block text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>{t.commun.marque}</p>
             </div>
           </div>
         ) : (
-          <img key={indexActif} src={slide.url} alt={`Slide ${indexActif + 1}`} className="w-full h-full object-contain" />
+          <img key={indexActif} src={slide.url} alt={t.commun.diapo(indexActif + 1)} className="w-full h-full object-contain" />
         )}
 
         {/* Bouton d'appel choisi par l'admin, sinon petit indicateur de lien */}
@@ -120,7 +122,7 @@ export default function CarrouselAccueil({ photoLeader, images, prenom }: Props)
               onClick={e => { e.stopPropagation(); setEnPause(p => !p) }}
               className="w-8 h-8 rounded-full flex items-center justify-center text-white transition-all hover:scale-110"
               style={{ backgroundColor: 'rgba(26,37,53,0.7)' }}
-              title={enPause ? 'Reprendre' : 'Pause'}
+              title={enPause ? t.commun.reprendre : t.commun.pause}
             >
               {enPause ? '▶' : '⏸'}
             </button>
@@ -162,7 +164,7 @@ export default function CarrouselAccueil({ photoLeader, images, prenom }: Props)
         <div className="flex gap-3 mt-4 overflow-x-auto pb-2">
           {slides.map((s, i) => (
             <button key={i} onClick={() => setIndexActif(i)} className="flex-shrink-0 rounded-xl overflow-hidden transition-all relative" style={{ width: '100px', height: '60px', border: i === indexActif ? '2px solid #C9A84C' : '2px solid transparent', opacity: i === indexActif ? 1 : 0.6 }}>
-              <img src={s.url} alt={`Miniature ${i + 1}`} className="w-full h-full object-cover object-top" />
+              <img src={s.url} alt={t.commun.miniature(i + 1)} className="w-full h-full object-cover object-top" />
               {s.lien && (
                 <div className="absolute bottom-0 right-0 w-4 h-4 flex items-center justify-center rounded-tl-lg text-xs" style={{ backgroundColor: '#2E86C1', color: 'white' }}>🔗</div>
               )}
@@ -173,4 +175,4 @@ export default function CarrouselAccueil({ photoLeader, images, prenom }: Props)
 
     </div>
   )
-}
+}

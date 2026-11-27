@@ -3,8 +3,10 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { envoyerNotificationAdminNouveauPCI } from '@/lib/email'
 import {
   normaliserCourriel, normaliserNumeroAmway, courrielValide, echapperIlike,
-  MESSAGE_COURRIEL_UTILISE, MESSAGE_AMWAY_UTILISE, messageErreurCompte,
+  messageErreurCompte,
 } from '@/lib/comptes'
+import { getLangue } from '@/i18n/serveur'
+import { dict } from '@/i18n'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -19,6 +21,8 @@ const texte = (v: unknown) => String(v ?? '').trim()
 export async function POST(request: Request) {
   try {
     const f = await request.json()
+    const langue = await getLangue()
+    const t = dict(langue)
 
     const courriel = normaliserCourriel(f.courriel)
     const numeroAmway = normaliserNumeroAmway(f.numero_amway)
@@ -26,29 +30,29 @@ export async function POST(request: Request) {
 
     // Validation
     if (!texte(f.prenom_1) || !texte(f.nom_1) || !courriel || !texte(f.telephone)) {
-      return NextResponse.json({ error: 'Veuillez remplir tous les champs obligatoires.' }, { status: 400 })
+      return NextResponse.json({ error: t.erreurs.champsObligatoires }, { status: 400 })
     }
-    if (!courrielValide(courriel)) return NextResponse.json({ error: 'Adresse courriel invalide.' }, { status: 400 })
-    if (motDePasse.length < 8) return NextResponse.json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' }, { status: 400 })
-    if (!numeroAmway) return NextResponse.json({ error: 'Veuillez entrer votre numéro Amway.' }, { status: 400 })
+    if (!courrielValide(courriel)) return NextResponse.json({ error: t.erreurs.courrielInvalide }, { status: 400 })
+    if (motDePasse.length < 8) return NextResponse.json({ error: t.commun.motDePasseMin }, { status: 400 })
+    if (!numeroAmway) return NextResponse.json({ error: t.erreurs.numeroRequis }, { status: 400 })
     if (!f.consentement_conditions || !f.consentement_exactitude) {
-      return NextResponse.json({ error: 'Veuillez accepter les conditions.' }, { status: 400 })
+      return NextResponse.json({ error: t.erreurs.accepterConditions }, { status: 400 })
     }
 
     // Leader choisi : doit être un leader actif
     let leaderId: string | null = null
     if (f.leader_id) {
       const { data: leader } = await supabaseAdmin.from('comptes').select('id').eq('id', f.leader_id).eq('role', 'leader').eq('statut', 'actif').maybeSingle()
-      if (!leader) return NextResponse.json({ error: 'Le leader choisi est introuvable. Veuillez en choisir un autre.' }, { status: 400 })
+      if (!leader) return NextResponse.json({ error: t.erreurs.leaderIntrouvable }, { status: 400 })
       leaderId = leader.id
     }
 
     // Doublons
     const { data: memeCourriel } = await supabaseAdmin.from('comptes').select('id').ilike('courriel', echapperIlike(courriel)).limit(1)
-    if (memeCourriel && memeCourriel.length > 0) return NextResponse.json({ error: MESSAGE_COURRIEL_UTILISE }, { status: 409 })
+    if (memeCourriel && memeCourriel.length > 0) return NextResponse.json({ error: t.erreurs.courrielUtilise }, { status: 409 })
 
     const { data: memeAmway } = await supabaseAdmin.from('comptes').select('id').eq('numero_amway', numeroAmway).limit(1)
-    if (memeAmway && memeAmway.length > 0) return NextResponse.json({ error: MESSAGE_AMWAY_UTILISE }, { status: 409 })
+    if (memeAmway && memeAmway.length > 0) return NextResponse.json({ error: t.erreurs.amwayUtilise }, { status: 409 })
 
     // 1. Compte de connexion
     const { data: auth, error: erreurAuth } = await supabaseAdmin.auth.admin.createUser({
@@ -57,7 +61,7 @@ export async function POST(request: Request) {
       email_confirm: true,
     })
     if (erreurAuth || !auth?.user) {
-      return NextResponse.json({ error: messageErreurCompte(erreurAuth?.message) }, { status: 400 })
+      return NextResponse.json({ error: messageErreurCompte(erreurAuth?.message, langue) }, { status: 400 })
     }
 
     // 2. Fiche PCI (rôle et statut imposés par le serveur)
@@ -80,12 +84,13 @@ export async function POST(request: Request) {
       consentement_communications: !!f.consentement_communications,
       statut: 'en_attente',
       role: 'pci',
+      langue, // courriels et PDF dans la langue choisie à l'inscription
     })
 
     if (erreurCompte) {
       // Annuler le compte de connexion : pas de compte « fantôme »
       await supabaseAdmin.auth.admin.deleteUser(auth.user.id)
-      return NextResponse.json({ error: messageErreurCompte(erreurCompte.message) }, { status: 400 })
+      return NextResponse.json({ error: messageErreurCompte(erreurCompte.message, langue) }, { status: 400 })
     }
 
     // Avis à l'administrateur (un échec d'envoi n'annule pas l'inscription)
@@ -98,6 +103,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error('Erreur inscription:', error?.message)
-    return NextResponse.json({ error: messageErreurCompte(null) }, { status: 500 })
+    return NextResponse.json({ error: messageErreurCompte(null, await getLangue()) }, { status: 500 })
   }
 }

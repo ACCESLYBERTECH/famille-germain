@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { getT } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -9,9 +10,10 @@ const supabaseAdmin = createAdminClient(
 export async function POST(request: Request) {
   try {
     const { identifiant } = await request.json()
+    const t = (await getT()).connexion
 
     if (!identifiant) {
-      return NextResponse.json({ error: 'Identifiant requis' }, { status: 400 })
+      return NextResponse.json({ error: t.identifiantRequis }, { status: 400 })
     }
 
     // Chercher dans portiers_comptes
@@ -22,11 +24,11 @@ export async function POST(request: Request) {
       .single()
 
     if (!portier) {
-      return NextResponse.json({ error: 'Identifiant introuvable' }, { status: 404 })
+      return NextResponse.json({ error: t.identifiantIntrouvable }, { status: 404 })
     }
 
     if (!portier.actif) {
-      return NextResponse.json({ error: 'Ce compte portier est désactivé.' }, { status: 403 })
+      return NextResponse.json({ error: t.portierDesactive }, { status: 403 })
     }
 
     // Retourner le courriel généré
@@ -37,4 +39,4 @@ export async function POST(request: Request) {
     console.error('Erreur résolution identifiant:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}
