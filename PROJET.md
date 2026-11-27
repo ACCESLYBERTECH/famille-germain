@@ -42,6 +42,7 @@ Red   : #E57373
 - **"Billet offert"** — billet gratuit donné par l'admin
 - **"HE"** — Heure de l'Est
 - **"Yager Group"** — jamais traduit
+- **En anglais** : PCI → **IBO** · Platines et plus → **Platinum and up** · sans frais → **No charge** · Billet offert → **Complimentary ticket** · Sur place → **On site** · La Famille Germain → **Germain Family** (les logos ne changent pas) · HE → **ET**
 
 ---
 
@@ -95,6 +96,7 @@ pays, code_postal, telephone, leader_id, statut,
 periode_sf_debut, periode_sf_fin, consentement_communications,
 groupe, photo_url, visible_inscription BOOLEAN DEFAULT true,
 acces_leadership BOOLEAN NOT NULL DEFAULT false,  -- PCI autorisé aux conférences Leadership
+langue text NOT NULL DEFAULT 'fr',  -- 'fr'|'en' : langue de ses courriels et PDF (sql/langue.sql)
 created_at
 -- statut : 'en_attente'|'actif'|'inactif'|'refuse'
 ```
@@ -507,6 +509,29 @@ sql/                                    — Scripts SQL exécutés dans Supabase
 
 ---
 
+### Plateforme bilingue FR / EN (Session 8 — 27 nov. 2026)
+- **Bascule FR | EN** dans la barre du haut (et sur les pages de connexion/inscription) — français par défaut — `src/components/ChoixLangue.tsx`
+- **Où est gardée la langue** : cookie `langue` (affichage, 1 an) + `comptes.langue` (courriels et PDF envoyés à la personne). `POST /api/langue` `{langue}` change les deux ; `{sync:true}` après la connexion. Route publique dans le middleware
+- **Dictionnaires typés** : `src/i18n/fr.ts` (référence, `Dictionnaire = typeof fr`) et `src/i18n/en.ts` — une fonction avec paramètre dans fr.ts doit déclarer `: string` en retour. Serveur : `getLangue()`, `getT()`, `langueCookie()` (`src/i18n/serveur.ts`) ; client : `useLangue()`, `useT()` (`src/i18n/client.tsx`) ; formats : `formatArgent`, `dateLongue`, `dateCourte`, `heure` (`src/i18n/format.ts`)
+- **Contenu écrit par l'admin** : `texteLangue(langue, fr, en)` → la version anglaise si elle existe, sinon le français
+- **Les pages ADMIN restent en français** (le filtre Groupe a l'option `traduire` seulement dans Platines et plus)
+- Traduit : connexion, inscription, mot de passe, conditions (texte complet FR/EN), accueil, événements, achat (formulaire Stripe dans la langue), confirmation, Mes billets, Mes factures, Documents, Audios, Contact, Platines et plus (billets, profils, Leadership, Reconnaissances, rapport PDF + son courriel, CSV), scanner du portier (couleurs de la palette des bracelets traduites), messages d'erreur du serveur
+- **Courriels dans la langue du PCI** : confirmation billet/banquet (langue au moment de l'achat), bienvenue, billet offert, remboursement (langue du compte), mot de passe oublié (langue de l'appareil, sinon du compte), promo Marketing (langue de chaque destinataire). Le `Gabarit` a une option `langue`. Courriels à l'admin : toujours en français
+- **Facture (Loi 96)** : toujours en français ; pour un PCI anglophone, **bilingue, français d'abord** (« Facture / Invoice », « TPS / GST »…) — validé par Mario
+- **Allergies** : enregistrées en français (rapports cuisine inchangés), affichées traduites (`libelleAllergie`, `src/lib/allergies.ts`)
+- **Champs anglais de l'admin** (`sql/champs-anglais.sql`, tous facultatifs — vide = français) avec le composant `src/components/ChampAnglais.tsx` (badge EN sous le champ français) :
+  - Événements : `nom_en`, `description_en` · Banquets : `nom_en`
+  - Documents : `titre_en`, `url_en` — **les deux versions s'affichent pour TOUT le monde** (un PCI ou un leader a souvent besoin des deux), la langue de la personne en premier ; Partager pour chaque version (Platine+)
+  - Audios : `titre_en`, `description_en` ; catégories : `nom_en`
+  - Carrousel : **image anglaise** `url_en` (sinon l'image française) + `texte_bouton_en`
+  - Marketing : sujet anglais + image bannière anglaise facultative ; chaque PCI reçoit la promo dans sa langue ; le test envoie **les deux versions** ; `campagnes_email.sujet_en`
+  - Reconnaissances : **pas traduites** pour l'instant (décision de Mario — nommées manuellement)
+- **Page Contact** : envoie vraiment le message à l'admin par Resend (`/api/contact`, courriel `MessageContact`) ; « Répondre » écrit directement au PCI (`replyTo`). Avant : faux envoi
+- Sécurité : `/api/emails/bienvenue-pci` et `/api/emails/confirmation-billet-offert` réservés à l'admin (et développeur pour la bienvenue)
+- Heure du « Billet déjà scanné » maintenant en heure du Québec (était en UTC sur Vercel)
+
+---
+
 ## Patterns techniques importants
 
 ### Supabase
@@ -602,7 +627,9 @@ git push
 
 Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configuration, abonnements Pro : faits. Testé OK : cadenas, connexion, courriel test, mot de passe oublié, achat test + confirmation + facture, courriels WHC, scanner caméra. **Stripe reste en mode TEST.** Le site n'utilise **pas** de webhooks Stripe (billets créés à la page de confirmation) → rien à changer chez Stripe.
 
-**Avant les vraies ventes :** Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy.
+**Avant les vraies ventes (début janvier 2027) :**
+1. ⚠️ **Corriger le remboursement** (`/api/remboursement`) : aujourd'hui Stripe rembourse **tout le paiement** même si l'admin rembourse **un seul** billet d'un achat de plusieurs billets (même `stripe_payment_intent_id`) → rembourser seulement le montant de ce billet (`amount` = `prix_total` du billet) ; le courriel de remboursement doit aussi afficher ce montant avec taxes (aujourd'hui : `prix_paye`, avant taxes). Prévu avec Mario au passage en LIVE
+2. Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy
 
 <details><summary>Plan d'origine (archivé)</summary>
 
@@ -624,8 +651,7 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 
 1. **Rapport financier détaillé événement** — détails à confirmer avec les admins
 2. **Apple Wallet / Google Wallet** — intégration passes numériques (comptes développeur Apple/Google requis)
-3. **Traductions FR/EN** — passe finale avec next-intl (différé après toutes les features)
-4. **Ajustements demandés par les leaders** après la présentation
+3. **Ajustements demandés par les leaders** après la présentation
 
 ### Notés / reportés
 - Bouton Effacer un portier (reporté — Désactiver suffit)
@@ -635,6 +661,8 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 - Ménage contrôlé des dépendances (`npm audit` : 19 avertissements, surtout outils/xlsx) — ne **jamais** lancer `npm audit fix --force`
 - Documents Platine confidentiels : si certains ne doivent jamais sortir du groupe, prévoir des liens qui expirent (bucket privé)
 - Reconnaissances : permettre à l'admin de corriger ou retirer une entrée directement dans le rapport (aujourd'hui : via le leader)
+- Reconnaissances : nom anglais des types (Rubis → Ruby…) — reporté par Mario
+- Renommer `middleware.ts` en `proxy.ts` (avertissement Next 16, sans effet pour l'instant)
 
 ### Terminés (Session 7)
 - Rôle développeur · RLS durcies · Statut Actif/Inactif + refusé · Rapport banquets (imprimer/envoyer) · Correction allergies · Bracelets par événement · Correction villes dupliquées · Filtre Groupe · Page Audios · Courriels professionnels + mot de passe oublié en français · Courriel promo · Nom complet + co-PCI dans la navbar · Unicité courriel / numéro Amway · Responsive complet (cellulaire et tablette) · Bouton Partager (documents Platine+) · Image bannière Marketing · Yager Group en priorité · Sous-groupes des leaders · Mes factures + PDF joint aux courriels · Carrousel (liens faciles, bouton, dates, cacher, 16:9 fixe) · Reconnaissances sur scène (saisie, rapport, feuilles de scène) · CSV admin retiré, CSV leaders en points-virgules · Nouvelle facture (une par achat, TPS/TVQ, adresse) · Rapport PDF des leaders (aperçu, téléchargement, envoi) · Tri date d'achat · Courriels : en-tête côte à côte + description promo lisible
@@ -649,6 +677,8 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 - Reconnaissances : entrées du leader du haut visibles pour l'équipe (anti-doublon) + leaders sur la feuille de scène
 - Mise en ligne sur **www.acceslybertech.com** + abonnements Pro (Vercel, Supabase, Resend)
 - **Scanner caméra** du cellulaire pour les portiers
+- **Plateforme bilingue FR / EN** complète (5 étapes + champs anglais de l'admin) — voir la section « Plateforme bilingue »
+- **Page Contact** branchée sur Resend (le message arrive vraiment à l'admin)
 
 ---
 
@@ -670,4 +700,4 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 
 ---
 
-*Dernière mise à jour : 23 novembre 2026 — Session 8 (Leadership, paliers, reconnaissances, mise en ligne acceslybertech.com, scanner caméra)*
+*Dernière mise à jour : 27 novembre 2026 — Session 8 (Leadership, paliers, reconnaissances, mise en ligne acceslybertech.com, scanner caméra, plateforme bilingue FR/EN, page Contact)*
