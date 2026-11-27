@@ -8,6 +8,7 @@ import RapportBanquets from '@/emails/RapportBanquets'
 import RapportBillets from '@/emails/RapportBillets'
 import ReinitialisationMotDePasse from '@/emails/ReinitialisationMotDePasse'
 import MessageContact from '@/emails/MessageContact'
+import { dict, type Langue } from '@/i18n'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 const FROM = process.env.FROM_EMAIL!
@@ -163,18 +164,20 @@ export async function envoyerRapportBilletsLeader(params: {
   leader: string
   courrielLeader: string | null
   evenement: string
-  groupe: string
+  groupe: string | null   // null = tous les groupes
+  langue: Langue          // langue du leader qui envoie (celle du rapport PDF)
   nombreBillets: number
   message: string
   pdf: Buffer
   nomFichier: string
 }) {
+  const tr = dict(params.langue).rapportBillets
   const { error } = await resend.emails.send({
     from: FROM,
     to: params.email,
     ...(params.courrielLeader ? { replyTo: params.courrielLeader } : {}),
-    subject: `Rapport des ventes de billets — ${params.evenement}${params.groupe !== 'Tous les groupes' ? ` — ${params.groupe}` : ''}`,
-    react: RapportBillets({ leader: params.leader, courrielLeader: params.courrielLeader ?? '', evenement: params.evenement, groupe: params.groupe, nombreBillets: params.nombreBillets, message: params.message }),
+    subject: tr.courrielSujet(params.evenement, params.groupe),
+    react: RapportBillets({ langue: params.langue, leader: params.leader, courrielLeader: params.courrielLeader ?? '', evenement: params.evenement, groupe: params.groupe ?? tr.tousGroupes, nombreBillets: params.nombreBillets, message: params.message }),
     attachments: [{ filename: params.nomFichier, content: params.pdf }],
   })
   if (error) throw new Error(error.message)

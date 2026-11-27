@@ -6,6 +6,7 @@ import {
   saisieOuverte, dateLimiteSaisie, dateLongue, trouverDoublon, cleNumero,
   type EvenementReconnaissances, type TypeReconnaissance, type EntreeVirtuel, type LigneSurPlace, type LeaderOrdonne,
 } from '@/lib/reconnaissances'
+import { useLangue, useT } from '@/i18n/client'
 
 export interface PersonneChoix {
   id: string
@@ -38,13 +39,15 @@ export default function Reconnaissances({ evenements, types, erreurTypes, ordreL
   // Par défaut : le prochain événement encore ouvert, sinon le premier
   const [evId, setEvId] = useState(() => (evenements.find(e => saisieOuverte(e)) ?? evenements[0])?.id ?? '')
   const evenement = evenements.find(e => e.id === evId)
+  const langue = useLangue()
+  const tr = useT().reconnaissances
 
   if (evenements.length === 0) {
     return (
       <div className="p-8 text-center" style={{ color: '#666666' }}>
         <p className="text-3xl mb-2">🏆</p>
-        <p>Aucune conférence avec reconnaissances pour l&apos;instant.</p>
-        <p className="text-sm mt-1" style={{ color: '#999999' }}>L&apos;administration active les reconnaissances sur les congrès et les sessions de formation.</p>
+        <p>{tr.aucuneConference}</p>
+        <p className="text-sm mt-1" style={{ color: '#999999' }}>{tr.aucuneConferenceAide}</p>
       </div>
     )
   }
@@ -52,11 +55,11 @@ export default function Reconnaissances({ evenements, types, erreurTypes, ordreL
   return (
     <div className="p-4 space-y-5">
       <label className="block">
-        <span className="text-xs font-bold uppercase tracking-wide" style={{ color: '#C9A84C' }}>Conférence</span>
+        <span className="text-xs font-bold uppercase tracking-wide" style={{ color: '#C9A84C' }}>{tr.conference}</span>
         <select className="mt-1 w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400 max-w-full" style={{ borderColor: '#E0E0E0' }} value={evId} onChange={e => setEvId(e.target.value)}>
           {evenements.map(ev => (
             <option key={ev.id} value={ev.id}>
-              {ev.nom} — {new Date(ev.date_debut).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', year: 'numeric' })}{saisieOuverte(ev) ? '' : ' (verrouillée)'}
+              {ev.nom} — {new Date(ev.date_debut).toLocaleDateString(langue === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric' })}{saisieOuverte(ev) ? '' : tr.verrouillee}
             </option>
           ))}
         </select>
@@ -65,7 +68,7 @@ export default function Reconnaissances({ evenements, types, erreurTypes, ordreL
       {/* Diagnostic : la liste des reconnaissances n'a pas pu être lue */}
       {types.filter(t => t.actif).length === 0 && (
         <div className="rounded-xl px-4 py-3 text-sm" style={{ backgroundColor: '#FDECEA', color: '#C62828' }}>
-          ⚠️ La liste des reconnaissances est vide ou n&apos;a pas pu être lue.{erreurTypes ? ` Détail : ${erreurTypes}` : ' (Aucune reconnaissance active reçue.)'}
+          {tr.listeVide}{erreurTypes ? tr.detail(erreurTypes) : tr.aucuneActive}
         </div>
       )}
 
@@ -112,12 +115,14 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
   ordreLeaders: LeaderOrdonne[]
 }) {
   const router = useRouter()
+  const langue = useLangue()
+  const tr = useT().reconnaissances
   // Leaders en dessous dans l'ordre de l'arbre (CHAMARD, puis HEBERT de l'équipe de CHAMARD...)
   const rangLeader = (id: string) => { const i = ordreLeaders.findIndex(l => l.id === id); return i === -1 ? 9999 : i }
   const titreLeader = (id: string) => {
     const info = ordreLeaders.find(l => l.id === id)
-    const nom = nomLeader(id) ?? 'un autre leader'
-    return info && info.niveau > 1 ? `${nom} · équipe de ${nomLeader(info.parentId) ?? '?'}` : nom
+    const nom = nomLeader(id) ?? tr.unAutreLeader
+    return info && info.niveau > 1 ? tr.equipeDe(nom, nomLeader(info.parentId) ?? '?') : nom
   }
   const decalage = (id: string) => Math.max(0, (ordreLeaders.find(l => l.id === id)?.niveau ?? 1) - 1)
   const ouverte = saisieOuverte(evenement)
@@ -156,14 +161,14 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
     const doublon = trouverDoublon(entrees, personne, fiche.id)
     if (!doublon) return false
     if (doublon.entre_par) {
-      setFicheErreur(`${doublon.nom} est déjà inscrit(e) par votre leader ${doublon.entre_par} pour cette conférence.`)
+      setFicheErreur(tr.dejaParVotreLeader(doublon.nom, doublon.entre_par))
       return true
     }
     if (doublon.leader_id === moiId) {
       modifier(doublon)
-      setFicheInfo(`${doublon.nom} est déjà dans vos entrées : voici sa fiche. Ajoutez ou retirez des reconnaissances au besoin.`)
+      setFicheInfo(tr.dejaDansVosEntrees(doublon.nom))
     } else {
-      setFicheErreur(`${doublon.nom} est déjà inscrit(e) par ${nomLeader(doublon.leader_id) ?? 'un autre leader'} pour cette conférence.`)
+      setFicheErreur(tr.dejaPar(doublon.nom, nomLeader(doublon.leader_id) ?? tr.unAutreLeader))
     }
     return true
   }
@@ -211,10 +216,10 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
       const existante = data.doublonId ? entrees.find(e => e.id === data.doublonId) : undefined
       if (existante) {
         modifier(existante)
-        setFicheInfo(`${existante.nom} était déjà dans vos entrées : voici sa fiche. Ajoutez les reconnaissances au besoin, puis sauvegardez.`)
+        setFicheInfo(tr.etaitDansVosEntrees(existante.nom))
         return
       }
-      setFicheErreur(data.error ?? 'Erreur lors de la sauvegarde')
+      setFicheErreur(data.error ?? tr.erreurSauvegarde)
       return
     }
     setEntrees(prev => fiche.id ? prev.map(e => e.id === fiche.id ? data.entree : e) : [...prev, data.entree])
@@ -223,10 +228,10 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
   }
 
   async function retirer(e: EntreeVirtuel) {
-    if (!confirm(`Retirer ${e.nom} des reconnaissances en virtuel?`)) return
+    if (!confirm(tr.confirmerRetrait(e.nom))) return
     const res = await fetch(`/api/reconnaissances/virtuel?id=${e.id}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) { alert(data.error ?? 'Erreur'); return }
+    if (!res.ok) { alert(data.error ?? tr.erreur); return }
     setEntrees(prev => prev.filter(x => x.id !== e.id))
     router.refresh()
   }
@@ -234,7 +239,7 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
   // ---------------- Sur place ----------------
   const villes = [...evenement.villes].sort((a, b) => a.ordre - b.ordre)
   const cleVille = (id: string | null) => id ?? 'unique'
-  const listeVilles = villes.length > 0 ? villes.map(v => ({ cle: v.id, nom: v.nom_ville })) : [{ cle: 'unique', nom: 'Salle unique' }]
+  const listeVilles = villes.length > 0 ? villes.map(v => ({ cle: v.id, nom: v.nom_ville })) : [{ cle: 'unique', nom: tr.salleUnique }]
   const [villeActive, setVilleActive] = useState(listeVilles[0].cle)
   const [nombres, setNombres] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {}
@@ -260,9 +265,9 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
     })
     const data = await res.json().catch(() => ({}))
     setSurPlaceChargement(false)
-    if (!res.ok) { setSurPlaceMessage({ type: 'erreur', texte: data.error ?? 'Erreur lors de la sauvegarde' }); return }
+    if (!res.ok) { setSurPlaceMessage({ type: 'erreur', texte: data.error ?? tr.erreurSauvegarde }); return }
     setSurPlaceModifie(false)
-    setSurPlaceMessage({ type: 'succes', texte: `✓ Enregistré — ${data.total} personne${data.total > 1 ? 's' : ''} sur place au total` })
+    setSurPlaceMessage({ type: 'succes', texte: tr.enregistre(data.total) })
     router.refresh()
   }
 
@@ -278,21 +283,21 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
     <div key={e.id} className="p-3 border-b last:border-b-0 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2" style={{ borderColor: '#EEEEEE' }}>
       <div className="min-w-0">
         <p className="font-semibold" style={{ color: '#1A2535' }}>
-          {!modifiable && <span title="Entrée d'un autre leader">🔒 </span>}{e.nom}{e.nom_2 ? ` & ${e.nom_2}` : ''}
-          {e.entre_par && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium align-middle" style={{ backgroundColor: '#FFF8E1', color: '#A07D1C' }}>👑 Entré par {e.entre_par}</span>}
+          {!modifiable && <span title={tr.entreeAutreLeader}>🔒 </span>}{e.nom}{e.nom_2 ? ` & ${e.nom_2}` : ''}
+          {e.entre_par && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium align-middle" style={{ backgroundColor: '#FFF8E1', color: '#A07D1C' }}>👑 {tr.entrePar(e.entre_par)}</span>}
         </p>
         <p className="text-xs" style={{ color: '#666666' }}>{e.numero_amway ? `#${e.numero_amway} · ` : ''}{[e.ville, e.province, e.pays].filter(Boolean).join(', ')}</p>
         <div className="flex flex-wrap gap-1 mt-1.5">
           {[...e.type_ids].sort((a, b) => ordreType(a) - ordreType(b)).map(t => (
             <span key={t} className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: '#FBF6E8', color: '#8A6D1F' }}>{nomType(t)}</span>
           ))}
-          {e.autre && <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: '#ECEFF1', color: '#455A64' }}>Autre : {e.autre}</span>}
+          {e.autre && <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: '#ECEFF1', color: '#455A64' }}>{tr.autre(e.autre)}</span>}
         </div>
       </div>
       {modifiable && ouverte && (
         <div className="flex gap-2 flex-shrink-0">
-          <button onClick={() => modifier(e)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>Modifier</button>
-          <button onClick={() => retirer(e)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#FDECEA', color: '#E57373' }}>Retirer</button>
+          <button onClick={() => modifier(e)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>{tr.modifier}</button>
+          <button onClick={() => retirer(e)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#FDECEA', color: '#E57373' }}>{tr.retirer}</button>
         </div>
       )}
     </div>
@@ -303,32 +308,32 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
       {/* État de la saisie */}
       <div className="rounded-xl px-4 py-3 text-sm" style={ouverte ? { backgroundColor: '#E8F5E9', color: '#2E7D32' } : { backgroundColor: '#ECEFF1', color: '#455A64' }}>
         {ouverte
-          ? <>✏️ Vous pouvez entrer et corriger vos reconnaissances jusqu&apos;au <strong>{dateLongue(dateLimiteSaisie(evenement))}</strong> inclusivement.</>
-          : <>🔒 La date limite est passée ({dateLongue(dateLimiteSaisie(evenement))}). Les reconnaissances de cette conférence sont verrouillées.</>}
+          ? <>✏️ {tr.ouverte} <strong>{dateLongue(dateLimiteSaisie(evenement), langue)}</strong> {tr.inclusivement}</>
+          : <>🔒 {tr.fermee(dateLongue(dateLimiteSaisie(evenement), langue))}</>}
       </div>
 
       {/* ---------------- VIRTUEL ---------------- */}
       <section className="rounded-2xl border" style={{ borderColor: '#E0E0E0' }}>
         <div className="p-4 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2" style={{ borderColor: '#E0E0E0' }}>
           <div>
-            <h3 className="font-bold" style={{ color: '#1A2535' }}>💻 Reconnaissances en virtuel</h3>
-            <p className="text-xs" style={{ color: '#666666' }}>Ces personnes seront nommées sur la scène, dans toutes les salles.</p>
+            <h3 className="font-bold" style={{ color: '#1A2535' }}>💻 {tr.virtuelTitre}</h3>
+            <p className="text-xs" style={{ color: '#666666' }}>{tr.virtuelAide}</p>
           </div>
           {ouverte && !fiche && (
             <button onClick={() => { setFiche({ ...FICHE_VIDE }); setFicheErreur(null); setFicheInfo(null) }} className="px-4 py-2 rounded-lg text-sm font-medium text-white" style={{ backgroundColor: '#C9A84C' }}>
-              + Ajouter une personne
+              {tr.ajouterPersonne}
             </button>
           )}
         </div>
 
         {fiche && (
           <div className="p-4 border-b space-y-3" style={{ borderColor: '#E0E0E0', backgroundColor: '#FFFDF7' }}>
-            <p className="text-sm font-semibold" style={{ color: '#1A2535' }}>{fiche.id ? 'Modifier la personne' : 'Nouvelle personne'}</p>
+            <p className="text-sm font-semibold" style={{ color: '#1A2535' }}>{fiche.id ? tr.modifierPersonne : tr.nouvellePersonne}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block relative">
-                <span className="text-xs font-medium text-gray-600">Prénom et nom *</span>
+                <span className="text-xs font-medium text-gray-600">{tr.prenomNom}</span>
                 <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
-                  placeholder="Tapez pour chercher dans vos PCI..." value={fiche.nom}
+                  placeholder={tr.chercherPci} value={fiche.nom}
                   onChange={e => { setFiche({ ...fiche, nom: e.target.value, compte_id: null, numero_amway: fiche.compte_id ? '' : fiche.numero_amway }); setFicheErreur(null) }} />
                 {suggestions.length > 0 && (
                   <div className="absolute z-20 left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg overflow-hidden" style={{ borderColor: '#E0E0E0' }}>
@@ -341,35 +346,35 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
                     ))}
                   </div>
                 )}
-                {fiche.compte_id && <span className="block text-xs mt-1" style={{ color: '#2E7D32' }}>✓ PCI choisi dans votre liste</span>}
+                {fiche.compte_id && <span className="block text-xs mt-1" style={{ color: '#2E7D32' }}>{tr.pciChoisi}</span>}
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-gray-600">Co-PCI (prénom et nom)</span>
+                <span className="text-xs font-medium text-gray-600">{tr.coPci}</span>
                 <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
                   value={fiche.nom_2} onChange={e => setFiche({ ...fiche, nom_2: e.target.value })} />
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-gray-600">Numéro de PCI *</span>
+                <span className="text-xs font-medium text-gray-600">{tr.numeroPci}</span>
                 <input inputMode="numeric" disabled={!!fiche.compte_id && !!fiche.numero_amway}
                   className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400 disabled:bg-gray-50" style={{ borderColor: '#E0E0E0' }}
-                  placeholder="Ex. 1234567" value={fiche.numero_amway}
+                  placeholder={tr.exNumero} value={fiche.numero_amway}
                   onChange={e => { setFiche({ ...fiche, numero_amway: e.target.value }); setFicheErreur(null) }}
                   onBlur={() => { if (!fiche.compte_id && cleNumero(fiche.numero_amway)) verifierDoublon({ compte_id: null, numero_amway: fiche.numero_amway }) }} />
-                <span className="block text-xs mt-1" style={{ color: '#999999' }}>Unique pour chaque PCI : c&apos;est lui qui évite les doublons.</span>
+                <span className="block text-xs mt-1" style={{ color: '#999999' }}>{tr.numeroAide}</span>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-gray-600">Ville *</span>
+                <span className="text-xs font-medium text-gray-600">{tr.ville}</span>
                 <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
                   value={fiche.ville} onChange={e => setFiche({ ...fiche, ville: e.target.value })} />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-gray-600">Province</span>
+                  <span className="text-xs font-medium text-gray-600">{tr.province}</span>
                   <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
                     value={fiche.province} onChange={e => setFiche({ ...fiche, province: e.target.value })} />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-gray-600">Pays</span>
+                  <span className="text-xs font-medium text-gray-600">{tr.pays}</span>
                   <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
                     value={fiche.pays} onChange={e => setFiche({ ...fiche, pays: e.target.value })} />
                 </label>
@@ -377,7 +382,7 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
             </div>
 
             <div>
-              <p className="text-xs font-medium text-gray-600 mb-1.5">Reconnaissances *</p>
+              <p className="text-xs font-medium text-gray-600 mb-1.5">{tr.reconnaissances}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1">
                 {typesActifs.map(t => (
                   <label key={t.id} className="flex items-center gap-2 text-sm py-0.5 cursor-pointer">
@@ -388,39 +393,39 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
                 ))}
               </div>
               <input className="mt-2 w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
-                placeholder="Autre (optionnel) : écrivez la reconnaissance" value={fiche.autre} onChange={e => setFiche({ ...fiche, autre: e.target.value })} />
+                placeholder={tr.autrePlaceholder} value={fiche.autre} onChange={e => setFiche({ ...fiche, autre: e.target.value })} />
             </div>
 
             {ficheInfo && <p className="text-sm rounded-lg px-3 py-2" style={{ backgroundColor: '#E3F2FD', color: '#1565C0' }}>ℹ️ {ficheInfo}</p>}
             {ficheErreur && <p className="text-sm" style={{ color: '#C62828' }}>{ficheErreur}</p>}
             <div className="flex gap-2 flex-wrap">
               <button onClick={sauverFiche} disabled={ficheChargement} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#4CAF7D' }}>
-                {ficheChargement ? 'Sauvegarde...' : 'Sauvegarder'}
+                {ficheChargement ? tr.sauvegarde : tr.sauvegarder}
               </button>
-              <button onClick={() => setFiche(null)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: '#666666', backgroundColor: '#F5F3EE' }}>Annuler</button>
+              <button onClick={() => setFiche(null)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: '#666666', backgroundColor: '#F5F3EE' }}>{tr.annuler}</button>
             </div>
           </div>
         )}
 
         {mesEntrees.length === 0 && autresEntrees.length === 0 && entreesDuHaut.length === 0 && !fiche && (
-          <p className="p-6 text-center text-sm" style={{ color: '#999999' }}>Aucune personne en virtuel pour cette conférence.</p>
+          <p className="p-6 text-center text-sm" style={{ color: '#999999' }}>{tr.aucunVirtuel}</p>
         )}
         {entreesDuHaut.length > 0 && (
           <div style={{ backgroundColor: '#FFFDF7' }}>
-            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#A07D1C' }}>👑 Déjà entrées par votre leader pour votre équipe ({entreesDuHaut.length})</p>
-            <p className="px-4 text-xs" style={{ color: '#999999' }}>Ces personnes sont déjà inscrites : inutile de les entrer de nouveau.</p>
+            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#A07D1C' }}>{tr.dejaEntreesHaut(entreesDuHaut.length)}</p>
+            <p className="px-4 text-xs" style={{ color: '#999999' }}>{tr.dejaEntreesHautAide}</p>
             <div className="px-1" style={{ opacity: 0.9 }}>{entreesDuHaut.map(e => carteEntree(e, false))}</div>
           </div>
         )}
         {mesEntrees.length > 0 && (
           <div>
-            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#C9A84C' }}>Mes entrées ({mesEntrees.length})</p>
+            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#C9A84C' }}>{tr.mesEntrees(mesEntrees.length)}</p>
             <div className="px-1">{mesEntrees.map(e => carteEntree(e, true))}</div>
           </div>
         )}
         {autresParLeader.map(([leaderId, liste]) => (
           <div key={leaderId} style={{ marginLeft: `${decalage(leaderId) * 16}px` }}>
-            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#999999' }}>🔒 Entrées de {titreLeader(leaderId)} ({liste.length})</p>
+            <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide" style={{ color: '#999999' }}>{tr.entreesDe(titreLeader(leaderId), liste.length)}</p>
             <div className="px-1" style={{ opacity: 0.85 }}>{liste.map(e => carteEntree(e, false))}</div>
           </div>
         ))}
@@ -429,8 +434,8 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
       {/* ---------------- SUR PLACE ---------------- */}
       <section className="rounded-2xl border" style={{ borderColor: '#E0E0E0' }}>
         <div className="p-4 border-b" style={{ borderColor: '#E0E0E0' }}>
-          <h3 className="font-bold" style={{ color: '#1A2535' }}>🏛️ Reconnaissances sur place</h3>
-          <p className="text-xs" style={{ color: '#666666' }}>Seulement le nombre de <strong>vos propres PCI</strong> (ceux dont vous êtes le leader immédiat), pour chaque reconnaissance et chaque salle. Vos leaders en dessous entrent les leurs.</p>
+          <h3 className="font-bold" style={{ color: '#1A2535' }}>🏛️ {tr.surPlaceTitre}</h3>
+          <p className="text-xs" style={{ color: '#666666' }}>{tr.surPlaceAide1} <strong>{tr.surPlaceAideFort}</strong> {tr.surPlaceAide2}</p>
         </div>
 
         {listeVilles.length > 1 && (
@@ -461,33 +466,33 @@ function SectionEvenement({ evenement, types, virtuelInitial, surPlace, personne
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4">
             <p className="text-sm" style={{ color: '#1A2535' }}>
-              Total {listeVilles.length > 1 ? `à ${listeVilles.find(v => v.cle === villeActive)?.nom}` : ''} : <strong>{totalVille(villeActive)}</strong> personne{totalVille(villeActive) > 1 ? 's' : ''}
+              {listeVilles.length > 1 ? tr.totalA(listeVilles.find(v => v.cle === villeActive)?.nom ?? '') : tr.total}{tr.dp}<strong>{totalVille(villeActive)}</strong> {tr.personnes(totalVille(villeActive))}
             </p>
             {ouverte && (
               <button onClick={sauverSurPlace} disabled={surPlaceChargement || !surPlaceModifie} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#4CAF7D' }}>
-                {surPlaceChargement ? 'Sauvegarde...' : surPlaceModifie ? 'Sauvegarder sur place' : '✓ À jour'}
+                {surPlaceChargement ? tr.sauvegarde : surPlaceModifie ? tr.sauverSurPlace : tr.aJour}
               </button>
             )}
           </div>
           {surPlaceMessage && (
             <p className="text-sm mt-2" style={{ color: surPlaceMessage.type === 'succes' ? '#2E7D32' : '#C62828' }}>{surPlaceMessage.texte}</p>
           )}
-          {listeVilles.length > 1 && ouverte && <p className="text-xs mt-2" style={{ color: '#999999' }}>Le bouton enregistre toutes les salles d&apos;un coup.</p>}
+          {listeVilles.length > 1 && ouverte && <p className="text-xs mt-2" style={{ color: '#999999' }}>{tr.toutesSalles}</p>}
         </div>
 
         {autresSurPlace.length > 0 && (
           <div className="px-4 pb-4">
-            <p className="text-xs font-bold uppercase tracking-wide mb-2" style={{ color: '#999999' }}>🔒 Vos leaders en dessous</p>
+            <p className="text-xs font-bold uppercase tracking-wide mb-2" style={{ color: '#999999' }}>{tr.leadersEnDessous}</p>
             <div className="space-y-2">
               {autresSurPlace.map(([leaderId, lignes]) => (
                 <div key={leaderId} className="rounded-lg p-3 text-sm" style={{ backgroundColor: '#F5F3EE', marginLeft: `${decalage(leaderId) * 16}px` }}>
-                  <p className="font-medium" style={{ color: '#1A2535' }}>{titreLeader(leaderId)} — {lignes.reduce((s, l) => s + l.nombre, 0)} personne(s)</p>
+                  <p className="font-medium" style={{ color: '#1A2535' }}>{titreLeader(leaderId)} — {tr.personnesTotal(lignes.reduce((s, l) => s + l.nombre, 0))}</p>
                   {listeVilles.map(v => {
                     const dansVille = lignes.filter(l => cleVille(l.ville_id) === v.cle).sort((a, b) => ordreType(a.type_id) - ordreType(b.type_id))
                     if (dansVille.length === 0) return null
                     return (
                       <p key={v.cle} className="text-xs mt-1" style={{ color: '#666666' }}>
-                        {listeVilles.length > 1 && <strong>{v.nom} : </strong>}
+                        {listeVilles.length > 1 && <strong>{v.nom}{tr.dp}</strong>}
                         {dansVille.map(l => `${nomType(l.type_id)} ${l.nombre}`).join(' · ')}
                       </p>
                     )

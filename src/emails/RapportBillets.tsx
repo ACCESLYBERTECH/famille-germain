@@ -1,27 +1,31 @@
 import * as React from 'react'
 import Gabarit, { Paragraphe, Encadre, LigneEncadre, Note } from './Gabarit'
+import { dict, type Langue } from '@/i18n'
 
 // Courriel qui accompagne le PDF du rapport des ventes de billets envoyé par un leader
-export default function RapportBillets({ leader = 'Votre leader', courrielLeader = '', evenement = '', groupe = '', nombreBillets = 0, message = '' }: {
-  leader?: string; courrielLeader?: string; evenement?: string; groupe?: string; nombreBillets?: number; message?: string
+// (dans la langue du leader qui l'envoie, comme le PDF)
+export default function RapportBillets({ langue = 'fr', leader = 'Votre leader', courrielLeader = '', evenement = '', groupe = '', nombreBillets = 0, message = '' }: {
+  langue?: Langue; leader?: string; courrielLeader?: string; evenement?: string; groupe?: string; nombreBillets?: number; message?: string
 }) {
+  const tr = dict(langue).rapportBillets
+  const tl = dict(langue).leader
   return (
-    <Gabarit apercu={`${leader} vous envoie le rapport des ventes de billets`} titre="Rapport des ventes de billets" reponseLeader>
-      <Paragraphe>Bonjour,</Paragraphe>
-      <Paragraphe><strong>{leader}</strong> vous envoie le rapport des ventes de billets, en format PDF, en pièce jointe.</Paragraphe>
-      {message && <Paragraphe>« {message} »</Paragraphe>}
+    <Gabarit langue={langue} apercu={tr.courrielApercu(leader)} titre={tr.titre} reponseLeader>
+      <Paragraphe>{tr.bonjour}</Paragraphe>
+      <Paragraphe><strong>{leader}</strong> {tr.vousEnvoie}</Paragraphe>
+      {message && <Paragraphe>{langue === 'en' ? `“${message}”` : `« ${message} »`}</Paragraphe>}
       <Encadre>
-        <LigneEncadre libelle="Événement" valeur={evenement} />
-        <LigneEncadre libelle="Groupe" valeur={groupe} />
-        <LigneEncadre libelle="Billets" valeur={String(nombreBillets)} />
+        <LigneEncadre libelle={tl.triEvenement} valeur={evenement} />
+        <LigneEncadre libelle={tl.groupe} valeur={groupe} />
+        <LigneEncadre libelle={tr.billets} valeur={String(nombreBillets)} />
       </Encadre>
       {/* Signature du leader qui envoie le rapport */}
       <Paragraphe>
-        <span style={{ color: '#999999', fontSize: '12px', letterSpacing: '0.05em' }}>VOTRE LEADER</span><br />
+        <span style={{ color: '#999999', fontSize: '12px', letterSpacing: '0.05em' }}>{tr.votreLeader}</span><br />
         <strong>{leader}</strong>
         {courrielLeader && <><br /><a href={`mailto:${courrielLeader}`} style={{ color: '#2E86C1' }}>{courrielLeader}</a></>}
       </Paragraphe>
-      <Note>🔒 Ce document est confidentiel. Merci de ne pas le partager en dehors du groupe.</Note>
+      <Note>{tr.confidentiel}</Note>
     </Gabarit>
   )
 }

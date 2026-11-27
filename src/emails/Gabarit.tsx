@@ -1,9 +1,30 @@
 import { Body, Container, Head, Html, Preview, Section, Img, Row, Column, Text, Hr, Button, Link } from '@react-email/components'
 import * as React from 'react'
+import type { Langue } from '@/i18n/types'
 
 // Gabarit commun de tous les courriels du site : logos, couleurs de la marque, espacement aéré
 
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://famille-germain.vercel.app'
+
+// Textes fixes du gabarit, dans les deux langues
+const TEXTES = {
+  fr: {
+    membre: 'Membre du Yager Group',
+    altGermain: 'La Famille Germain',
+    signature: 'Yager Group – Famille Germain',
+    reponseLeader: 'Pour toute question, répondez simplement à ce courriel : votre réponse ira directement à votre leader.',
+    automatique: 'Ce courriel vous est envoyé automatiquement, merci de ne pas y répondre.',
+    contact: 'Pour toute question : page Contact du site.',
+  },
+  en: {
+    membre: 'Member of the Yager Group',
+    altGermain: 'Germain Family',
+    signature: 'Yager Group – Germain Family',
+    reponseLeader: 'For any question, simply reply to this email: your reply will go directly to your leader.',
+    automatique: 'This email is sent automatically, please do not reply.',
+    contact: 'For any question: Contact page of the site.',
+  },
+}
 
 interface GabaritProps {
   apercu: string          // texte affiché dans la boîte de réception, sous le sujet
@@ -11,12 +32,14 @@ interface GabaritProps {
   banniere?: { src: string; alt: string }  // image pleine largeur sous l'en-tête (ex. affiche d'un événement)
   reponseLeader?: boolean  // vrai : on peut répondre au courriel (il part au leader) — pas de « ne pas répondre »
   piedReponse?: string     // texte du pied remplaçant « ne pas répondre » (ex. courriel Contact : la réponse va au PCI)
+  langue?: Langue          // langue du destinataire (français par défaut)
   children: React.ReactNode
 }
 
-export default function Gabarit({ apercu, titre, banniere, reponseLeader = false, piedReponse, children }: GabaritProps) {
+export default function Gabarit({ apercu, titre, banniere, reponseLeader = false, piedReponse, langue = 'fr', children }: GabaritProps) {
+  const tx = TEXTES[langue] ?? TEXTES.fr
   return (
-    <Html lang="fr">
+    <Html lang={langue}>
       <Head />
       <Preview>{apercu}</Preview>
       <Body style={styles.body}>
@@ -29,8 +52,8 @@ export default function Gabarit({ apercu, titre, banniere, reponseLeader = false
                 <Img src={`${APP_URL}/logo-yager.png`} alt="Yager Group" height={50} style={styles.logoDroite} />
               </Column>
               <Column align="left" style={{ width: '50%', paddingLeft: '18px', borderLeft: '1px solid rgba(201,168,76,0.55)', verticalAlign: 'middle' }}>
-                <Img src={`${APP_URL}/logo-germain.png`} alt="La Famille Germain" height={32} style={styles.logoGauche} />
-                <Text style={styles.membre}>Membre du Yager Group</Text>
+                <Img src={`${APP_URL}/logo-germain.png`} alt={tx.altGermain} height={32} style={styles.logoGauche} />
+                <Text style={styles.membre}>{tx.membre}</Text>
               </Column>
             </Row>
           </Section>
@@ -46,7 +69,7 @@ export default function Gabarit({ apercu, titre, banniere, reponseLeader = false
           {/* Pied de page */}
           <Section style={styles.pied}>
             <Text style={styles.piedTexte}>
-              <strong style={{ color: '#C9A84C' }}>Yager Group – Famille Germain</strong>
+              <strong style={{ color: '#C9A84C' }}>{tx.signature}</strong>
               <br />
               <Link href={APP_URL} style={styles.piedLien}>{APP_URL.replace(/^https?:\/\//, '')}</Link>
             </Text>
@@ -54,12 +77,12 @@ export default function Gabarit({ apercu, titre, banniere, reponseLeader = false
               {piedReponse ? (
                 <>{piedReponse}</>
               ) : reponseLeader ? (
-                <>Pour toute question, répondez simplement à ce courriel : votre réponse ira directement à votre leader.</>
+                <>{tx.reponseLeader}</>
               ) : (
                 <>
-                  Ce courriel vous est envoyé automatiquement, merci de ne pas y répondre.
+                  {tx.automatique}
                   <br />
-                  Pour toute question : page Contact du site.
+                  {tx.contact}
                 </>
               )}
               <br />

@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation'
 import FiltreGroupe from '@/components/FiltreGroupe'
 import Reconnaissances, { type PersonneChoix } from './Reconnaissances'
 import type { EvenementReconnaissances, TypeReconnaissance, EntreeVirtuel, LigneSurPlace, LeaderOrdonne } from '@/lib/reconnaissances'
-import { correspondGroupe, cheminsGroupes, libelleFiltreGroupe } from '@/lib/groupes'
+import { correspondGroupe, cheminsGroupes, libelleFiltreGroupe, SANS_GROUPE } from '@/lib/groupes'
+import { useLangue, useT } from '@/i18n/client'
+import { dateCourte } from '@/i18n/format'
 
 interface PCI {
   id: string
@@ -77,6 +79,12 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
   const [statutChargement, setStatutChargement] = useState(false)
   const [statutSauvegarde, setStatutSauvegarde] = useState(false)
   const router = useRouter()
+  const langue = useLangue()
+  const tl = useT().leader
+  // Date et heure courtes, dans la langue choisie
+  const dateHeure = (d: string) => new Date(d).toLocaleString(langue === 'en' ? 'en-CA' : 'fr-CA', { dateStyle: 'short', timeStyle: 'short' })
+  // Libellé du filtre Groupe (Tous / Sans groupe traduits)
+  const libelleGroupe = (f: string) => !f ? tl.tousGroupes : f === SANS_GROUPE ? tl.sansGroupe : libelleFiltreGroupe(f)
 
   // Profils actifs et inactifs (l'historique des billets n'est jamais touché)
   const pcisActifs = useMemo(() => pcis.filter(p => p.statut !== 'inactif'), [pcis])
@@ -227,7 +235,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     setSauveGroupeChargement(false)
 
     if (!res.ok) {
-      setGroupeErreur(data.error ?? 'Erreur lors de la sauvegarde')
+      setGroupeErreur(data.error ?? tl.erreurSauvegarde)
       return
     }
     profilOuvert.groupe = data.groupe ?? null
@@ -250,14 +258,14 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
   async function appliquerGroupeLot(retirer: boolean) {
     if (selection.size === 0) return
     if (!retirer && !groupeLot.trim()) {
-      setLotMessage({ type: 'erreur', texte: 'Choisissez ou écrivez un groupe.' })
+      setLotMessage({ type: 'erreur', texte: tl.choisirGroupe })
       return
     }
     // Le groupe ne s'applique qu'à SES propres PCI (ceux des autres leaders sont ignorés)
     const idsGroupe = pcis.filter(p => selection.has(p.id) && peutClasser(p)).map(p => p.id)
     const ignores = selection.size - idsGroupe.length
     if (idsGroupe.length === 0) {
-      setLotMessage({ type: 'erreur', texte: '🔒 Les PCI cochés appartiennent à d\'autres leaders : seul leur leader peut changer leur groupe.' })
+      setLotMessage({ type: 'erreur', texte: tl.autresLeadersSeulement })
       return
     }
     setLotChargement(true)
@@ -270,16 +278,16 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     const data = await res.json().catch(() => ({}))
     setLotChargement(false)
     if (!res.ok) {
-      setLotMessage({ type: 'erreur', texte: data.error ?? 'Erreur lors de la sauvegarde' })
+      setLotMessage({ type: 'erreur', texte: data.error ?? tl.erreurSauvegarde })
       return
     }
     const nombre = idsGroupe.length
-    const note = ignores > 0 ? ` (${ignores} PCI d'un autre leader non touché${ignores > 1 ? 's' : ''} 🔒)` : ''
+    const note = ignores > 0 ? tl.nonTouches(ignores) : ''
     setLotMessage({
       type: 'succes',
       texte: (retirer
-        ? `✓ ${nombre} PCI retiré${nombre > 1 ? 's' : ''} de leur groupe`
-        : `✓ ${nombre} PCI placé${nombre > 1 ? 's' : ''} dans ${data.groupe}`) + note,
+        ? tl.retiresGroupe(nombre)
+        : tl.placesGroupe(nombre, data.groupe)) + note,
     })
     setSelection(new Set())
     setGroupeLot('')
@@ -294,7 +302,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       body: JSON.stringify({ ids, acces }),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) return data.error ?? 'Erreur lors de la sauvegarde'
+    if (!res.ok) return data.error ?? tl.erreurSauvegarde
     const modifies: string[] = data.ids ?? ids
     setAccesModifies(prev => {
       const suivant = { ...prev }
@@ -308,7 +316,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
   async function appliquerLeadershipLot(acces: boolean) {
     const ids = pcis.filter(p => selection.has(p.id) && peutLeadership(p)).map(p => p.id)
     if (ids.length === 0) {
-      setLotMessage({ type: 'erreur', texte: 'Les leaders ont déjà toujours accès aux conférences Leadership.' })
+      setLotMessage({ type: 'erreur', texte: tl.leadersDejaAcces })
       return
     }
     setLotChargement(true)
@@ -323,8 +331,8 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     setLotMessage({
       type: 'succes',
       texte: acces
-        ? `👑 ${n} PCI ${n > 1 ? 'ont' : 'a'} maintenant accès aux conférences Leadership`
-        : `✓ Accès Leadership retiré à ${n} PCI`,
+        ? tl.leadershipDonne(n)
+        : tl.leadershipRetire(n),
     })
     setSelection(new Set())
   }
@@ -362,7 +370,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     setRapportChargement(false)
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      setRapportErreur(data.error ?? 'Erreur lors de la création du rapport')
+      setRapportErreur(data.error ?? tl.erreurRapport)
       return
     }
     const nomFichier = res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'rapport-billets.pdf'
@@ -378,7 +386,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
 
   async function envoyerRapport() {
     setRapportErreur(null)
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rapportCourriel.trim())) { setRapportErreur('Adresse courriel invalide'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rapportCourriel.trim())) { setRapportErreur(tl.courrielInvalide); return }
     setRapportEnvoi('envoi')
     const res = await fetch('/api/leader/rapport-billets', {
       method: 'POST',
@@ -386,26 +394,26 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       body: JSON.stringify({ action: 'envoyer', destinataire: rapportCourriel.trim(), message: rapportMessage, ...demandeRapport() }),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) { setRapportEnvoi('non'); setRapportErreur(data.error ?? "Erreur lors de l'envoi"); return }
+    if (!res.ok) { setRapportEnvoi('non'); setRapportErreur(data.error ?? tl.erreurEnvoi); return }
     setRapportEnvoi('envoye')
   }
 
   function exporterCSV() {
-    const entetes = ['Date achat', 'Nom PCI', '# Amway', 'Groupe', 'Leader', 'Événement', 'Statut', 'Mode', 'Banquet']
+    const entetes = tl.csv.entetes
 
     const lignes = billetsFiltres.map(b => {
       const pci = pcis.find(p => p.id === b.compte_id)
-      const date = new Date(b.created_at).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' })
+      const date = dateHeure(b.created_at)
       const nom = b.nom_pci
       const amway = pci?.numero_amway ?? ''
       const groupe = pci?.groupe ?? ''
       const leader = pci ? (nomLeader(pci.leader_id) ?? '') : ''
       const evenement = b.evenements?.nom ?? ''
-      const statut = b.statut === 'vendu' ? 'Vendu' : b.statut === 'utilise' ? 'Utilisé' : 'Remboursé'
+      const statut = statutBilletLabel(b.statut)
       const banquet = b.est_sans_frais && b.evenements?.a_banquet
-        ? (banquetsAchetes.some(ba => ba.billet_id === b.id) ? 'Avec banquet' : 'Sans banquet')
+        ? (banquetsAchetes.some(ba => ba.billet_id === b.id) ? tl.avecBanquet : tl.sansBanquet)
         : ''
-      const mode = b.mode_participation === 'virtuel' ? 'Virtuel' : 'Sur place'
+      const mode = b.mode_participation === 'virtuel' ? tl.virtuel : tl.surPlace
       return [date, nom, amway, groupe, leader, evenement, statut, mode, banquet]
     })
 
@@ -419,10 +427,10 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     const lien = document.createElement('a')
     lien.href = url
     const nomFichier = filtreEvenement
-      ? `mon-groupe-${filtreEvenement.replace(/\s+/g, '-')}.csv`
+      ? `${tl.csv.fichier}-${filtreEvenement.replace(/\s+/g, '-')}.csv`
       : filtreGroupe
-      ? `mon-groupe-${libelleFiltreGroupe(filtreGroupe).replace(/\s*\/\s*/g, '_').replace(/\s+/g, '-')}.csv`
-      : 'mon-groupe.csv'
+      ? `${tl.csv.fichier}-${libelleGroupe(filtreGroupe).replace(/\s*\/\s*/g, '_').replace(/\s+/g, '-')}.csv`
+      : `${tl.csv.fichier}.csv`
     lien.download = nomFichier
     lien.click()
     URL.revokeObjectURL(url)
@@ -449,7 +457,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     setStatutChargement(false)
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      alert(data.error ?? 'Erreur lors de la sauvegarde')
+      alert(data.error ?? tl.erreurSauvegarde)
       return
     }
     setStatutSauvegarde(true)
@@ -466,9 +474,9 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
   }
 
   const statutBilletLabel = (statut: string) => {
-    if (statut === 'vendu') return 'Vendu'
-    if (statut === 'utilise') return 'Utilisé'
-    if (statut === 'rembourse') return 'Remboursé'
+    if (statut === 'vendu') return tl.statutVendu
+    if (statut === 'utilise') return tl.statutUtilise
+    if (statut === 'rembourse') return tl.statutRembourse
     return statut
   }
 
@@ -484,22 +492,22 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       <div className="grid grid-cols-3 gap-4 mb-4">
         <div className="bg-white rounded-xl p-4 shadow-sm text-center">
           <p className="text-2xl font-bold" style={{ color: '#1A2535' }}>{pcis.length}</p>
-          <p className="text-xs mt-1" style={{ color: '#666666' }}>PCI dans le groupe</p>
+          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.pcisGroupe}</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm text-center">
           <p className="text-2xl font-bold" style={{ color: '#C9A84C' }}>{billets.filter(b => b.statut === 'vendu').length}</p>
-          <p className="text-xs mt-1" style={{ color: '#666666' }}>Billets actifs</p>
+          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.billetsActifs}</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm text-center">
           <p className="text-2xl font-bold" style={{ color: '#4CAF7D' }}>{billets.filter(b => b.statut === 'utilise').length}</p>
-          <p className="text-xs mt-1" style={{ color: '#666666' }}>Billets utilisés</p>
+          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.billetsUtilises}</p>
         </div>
       </div>
 
       {/* Totaux par événement */}
       {evenements.length > 0 && (
         <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-          <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#C9A84C' }}>Billets par événement</p>
+          <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#C9A84C' }}>{tl.billetsParEvenement}</p>
           <div className="space-y-2">
             {evenements.map(ev => {
               const stats = totauxParEvenement[ev] ?? { total: 0, surPlace: 0, virtuel: 0 }
@@ -508,12 +516,12 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                   <div className="flex justify-between items-center mb-1">
                     <span className="text-sm font-medium" style={{ color: '#1A2535' }}>{ev}</span>
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>
-                      {stats.total} billet{stats.total > 1 ? 's' : ''}
+                      {tl.nbBillets(stats.total)}
                     </span>
                   </div>
                   <div className="flex gap-3 ml-1">
-                    <span className="text-xs" style={{ color: '#4CAF7D' }}>🏛️ Sur place : <strong>{stats.surPlace}</strong></span>
-                    <span className="text-xs" style={{ color: '#2E86C1' }}>💻 Virtuel : <strong>{stats.virtuel}</strong></span>
+                    <span className="text-xs" style={{ color: '#4CAF7D' }}>🏛️ {tl.surPlace}{tl.dp}<strong>{stats.surPlace}</strong></span>
+                    <span className="text-xs" style={{ color: '#2E86C1' }}>💻 {tl.virtuel}{tl.dp}<strong>{stats.virtuel}</strong></span>
                   </div>
                 </div>
               )
@@ -525,7 +533,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       {/* Rapport PDF + export CSV */}
       <div className={`flex justify-end gap-2 flex-wrap mb-2 ${onglet === 'reconnaissances' ? 'invisible' : ''}`}>
         <button onClick={ouvrirRapport} disabled={billetsFiltres.length === 0} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#1A2535' }}>
-          📄 Rapport PDF ({billetsFiltres.length})
+          📄 {tl.rapportPdf} ({billetsFiltres.length})
         </button>
         <button onClick={exporterCSV} className="px-4 py-2 rounded-lg text-sm font-medium text-white" style={{ backgroundColor: '#2E86C1' }}>
           ⬇️ CSV ({billetsFiltres.length})
@@ -535,17 +543,17 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       {/* Onglets */}
       <div className="flex gap-2 mb-0 flex-wrap">
         <button onClick={() => setOnglet('billets')} className={ongletClass(onglet === 'billets')} style={onglet === 'billets' ? { backgroundColor: '#C9A84C' } : { backgroundColor: '#E0E0E0' }}>
-          Billets ({billets.length})
+          {tl.ongletBillets} ({billets.length})
         </button>
         <button onClick={() => setOnglet('profils')} className={ongletClass(onglet === 'profils')} style={onglet === 'profils' ? { backgroundColor: '#C9A84C' } : { backgroundColor: '#E0E0E0' }}>
-          Profils PCI ({pcisActifs.length})
+          {tl.ongletProfils} ({pcisActifs.length})
         </button>
         <button onClick={() => setOnglet('inactifs')} className={ongletClass(onglet === 'inactifs')} style={onglet === 'inactifs' ? { backgroundColor: '#C9A84C' } : { backgroundColor: '#E0E0E0' }}>
-          PCI inactifs ({pcisInactifs.length})
+          {tl.ongletInactifs} ({pcisInactifs.length})
         </button>
         {reconnaissances && (
           <button onClick={() => setOnglet('reconnaissances')} className={ongletClass(onglet === 'reconnaissances')} style={onglet === 'reconnaissances' ? { backgroundColor: '#C9A84C' } : { backgroundColor: '#E0E0E0' }}>
-            🏆 Reconnaissances
+            🏆 {tl.ongletReconnaissances}
           </button>
         )}
       </div>
@@ -568,31 +576,31 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       <div className="bg-white rounded-b-2xl rounded-tr-2xl shadow">
         {/* Barre de filtres */}
         <div className="p-4 border-b space-y-3" style={{ borderColor: '#E0E0E0' }}>
-          <input className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder="Rechercher par nom ou numéro Amway..." value={recherche} onChange={e => setRecherche(e.target.value)} />
+          <input className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder={tl.rechercher} value={recherche} onChange={e => setRecherche(e.target.value)} />
 
           <div className="flex flex-wrap gap-2 items-center">
             {evenements.length > 0 && (
               <select className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" style={{ borderColor: '#E0E0E0' }} value={filtreEvenement} onChange={e => setFiltreEvenement(e.target.value)}>
-                <option value="">Tous les événements</option>
+                <option value="">{tl.tousEvenements}</option>
                 {evenements.map(ev => <option key={ev} value={ev}>{ev}</option>)}
               </select>
             )}
 
             {leadersGroupe.length > 0 && (
               <select className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" style={{ borderColor: '#E0E0E0' }} value={filtreLeader} onChange={e => { setFiltreLeader(e.target.value); setFiltreGroupe('') }}>
-                <option value="">Tous les leaders</option>
+                <option value="">{tl.tousLeaders}</option>
                 {leadersGroupe.map(l => <option key={l.id} value={l.id}>{l.prenom_1} {l.nom_1}</option>)}
               </select>
             )}
 
-            <FiltreGroupe className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" valeur={filtreGroupe} onChange={setFiltreGroupe} elements={elementsGroupes} filtreLeader={filtreLeader} nomLeader={nomLeader} moiId={estAdmin ? undefined : leaderConnecteId} />
+            <FiltreGroupe className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" valeur={filtreGroupe} onChange={setFiltreGroupe} elements={elementsGroupes} filtreLeader={filtreLeader} nomLeader={nomLeader} moiId={estAdmin ? undefined : leaderConnecteId} traduire />
 
             {onglet === 'billets' && (
               <div className="flex gap-1 ml-auto flex-wrap">
-                <span className="text-xs self-center mr-1" style={{ color: '#999999' }}>Trier :</span>
+                <span className="text-xs self-center mr-1" style={{ color: '#999999' }}>{tl.trier}</span>
                 {(['nom', 'evenement', 'statut', 'date'] as TriBillets[]).map(t => (
                   <button key={t} onClick={() => setTriBillets(t)} className={triClass(triBillets === t)} style={triBillets === t ? { backgroundColor: '#1A2535' } : { backgroundColor: '#E0E0E0' }}>
-                    {t === 'nom' ? 'Nom' : t === 'evenement' ? 'Événement' : t === 'statut' ? 'Statut' : 'Date achat'}
+                    {t === 'nom' ? tl.triNom : t === 'evenement' ? tl.triEvenement : t === 'statut' ? tl.triStatut : tl.triDate}
                   </button>
                 ))}
               </div>
@@ -600,10 +608,10 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
 
             {(onglet === 'profils' || onglet === 'inactifs') && (
               <div className="flex gap-1 ml-auto flex-wrap">
-                <span className="text-xs self-center mr-1" style={{ color: '#999999' }}>Trier :</span>
+                <span className="text-xs self-center mr-1" style={{ color: '#999999' }}>{tl.trier}</span>
                 {(['nom', 'numero_amway', 'ville'] as TriProfils[]).map(t => (
                   <button key={t} onClick={() => setTriProfils(t)} className={triClass(triProfils === t)} style={triProfils === t ? { backgroundColor: '#1A2535' } : { backgroundColor: '#E0E0E0' }}>
-                    {t === 'nom' ? 'Nom' : t === 'numero_amway' ? '# Amway' : 'Ville'}
+                    {t === 'nom' ? tl.triNom : t === 'numero_amway' ? tl.triAmway : tl.triVille}
                   </button>
                 ))}
               </div>
@@ -615,7 +623,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
         {onglet === 'billets' && (
           <div>
             {billetsFiltres.length === 0 ? (
-              <div className="p-8 text-center" style={{ color: '#666666' }}>Aucun billet trouvé</div>
+              <div className="p-8 text-center" style={{ color: '#666666' }}>{tl.aucunBillet}</div>
             ) : (
               billetsFiltres.map(billet => {
                 const pci = pcis.find(p => p.id === billet.compte_id)
@@ -629,28 +637,28 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={statutBilletStyle(billet.statut)}>
                           {statutBilletLabel(billet.statut)}
                         </span>
-                        {billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E8F5E9', color: '#4CAF7D' }}>Sans frais</span>}
-                        {billet.prix_paye === 0 && !billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#F3E5F5', color: '#9C27B0' }}>Billet offert</span>}
+                        {billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E8F5E9', color: '#4CAF7D' }}>{tl.sansFrais}</span>}
+                        {billet.prix_paye === 0 && !billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#F3E5F5', color: '#9C27B0' }}>{tl.billetOffert}</span>}
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: billet.mode_participation === 'virtuel' ? '#E3F2FD' : '#E8F5E9', color: billet.mode_participation === 'virtuel' ? '#2E86C1' : '#4CAF7D' }}>
-                          {billet.mode_participation === 'virtuel' ? '💻 Virtuel' : '🏛️ Sur place'}
+                          {billet.mode_participation === 'virtuel' ? `💻 ${tl.virtuel}` : `🏛️ ${tl.surPlace}`}
                         </span>
                         {billet.est_sans_frais && billet.evenements?.a_banquet && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: aBanquetAchete ? '#E8F5E9' : '#FFF3E0', color: aBanquetAchete ? '#4CAF7D' : '#E57373' }}>
-                            {aBanquetAchete ? '🍽️ Avec banquet' : '🍽️ Sans banquet'}
+                            {aBanquetAchete ? `🍽️ ${tl.avecBanquet}` : `🍽️ ${tl.sansBanquet}`}
                           </span>
                         )}
                       </div>
                       <p className="text-sm" style={{ color: '#666666' }}>{billet.evenements?.nom}</p>
                       <div className="flex gap-3 mt-0.5 flex-wrap">
                         {pci && <p className="text-xs" style={{ color: '#999999' }}>#{pci.numero_amway}</p>}
-                        {leader && <p className="text-xs" style={{ color: '#2E86C1' }}>Leader : {leader}</p>}
-                        {pci?.groupe && <p className="text-xs font-medium" style={{ color: '#C9A84C' }}>Groupe : {pci.groupe}</p>}
-                        <p className="text-xs" style={{ color: '#999999' }}>Acheté le {new Date(billet.created_at).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' })}</p>
+                        {leader && <p className="text-xs" style={{ color: '#2E86C1' }}>{tl.leaderDe(leader)}</p>}
+                        {pci?.groupe && <p className="text-xs font-medium" style={{ color: '#C9A84C' }}>{tl.groupeDe(pci.groupe)}</p>}
+                        <p className="text-xs" style={{ color: '#999999' }}>{tl.achete(dateHeure(billet.created_at))}</p>
                       </div>
                     </div>
                     {pci && (
                       <button onClick={() => ouvrirProfil(pci)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>
-                        ℹ️ Profil
+                        ℹ️ {tl.profil}
                       </button>
                     )}
                   </div>
@@ -672,29 +680,29 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                 <div className="sticky top-16 sm:top-20 z-10">
                   {selection.size > 0 ? (
                     <div className="p-3 flex flex-wrap items-center gap-2" style={{ backgroundColor: '#1A2535' }}>
-                      <span className="text-sm font-semibold text-white mr-1">{selection.size} PCI sélectionné{selection.size > 1 ? 's' : ''}</span>
-                      <input list="suggestions-groupes-lot" className="flex-1 min-w-[180px] rounded-lg px-3 py-2 text-sm outline-none bg-white" placeholder="Groupe : ex. MORIN / TREMBLAY" value={groupeLot} onChange={e => setGroupeLot(e.target.value)} />
+                      <span className="text-sm font-semibold text-white mr-1">{tl.nbSelectionnes(selection.size)}</span>
+                      <input list="suggestions-groupes-lot" className="flex-1 min-w-[180px] rounded-lg px-3 py-2 text-sm outline-none bg-white" placeholder={tl.placeholderGroupeLot} value={groupeLot} onChange={e => setGroupeLot(e.target.value)} />
                       <datalist id="suggestions-groupes-lot">
                         {suggestionsLot.map(g => <option key={g} value={g} />)}
                       </datalist>
                       <button onClick={() => appliquerGroupeLot(false)} disabled={lotChargement} className="px-3 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-                        {lotChargement ? '...' : 'Placer dans ce groupe'}
+                        {lotChargement ? '...' : tl.placerGroupe}
                       </button>
                       <button onClick={() => appliquerGroupeLot(true)} disabled={lotChargement} className="px-3 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 bg-white/10 hover:bg-white/20">
-                        Retirer du groupe
+                        {tl.retirerGroupe}
                       </button>
                       <span className="hidden sm:block w-px self-stretch bg-white/20 mx-1" />
                       <button onClick={() => appliquerLeadershipLot(true)} disabled={lotChargement} className="px-3 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ backgroundColor: '#FFF8E1', color: '#1A2535' }}>
-                        👑 Donner l&apos;accès Leadership
+                        👑 {tl.donnerLeadership}
                       </button>
                       <button onClick={() => appliquerLeadershipLot(false)} disabled={lotChargement} className="px-3 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 bg-white/10 hover:bg-white/20">
-                        Retirer l&apos;accès Leadership
+                        {tl.retirerLeadership}
                       </button>
-                      <button onClick={() => { setSelection(new Set()); setLotMessage(null) }} className="px-2 py-2 text-sm text-white/70 hover:text-white">✕ Annuler</button>
+                      <button onClick={() => { setSelection(new Set()); setLotMessage(null) }} className="px-2 py-2 text-sm text-white/70 hover:text-white">✕ {tl.annuler}</button>
                     </div>
                   ) : (
                     <div className="px-4 py-2.5 border-b text-sm bg-white" style={{ borderColor: '#E0E0E0', color: '#666666' }}>
-                      ☑️ Cochez des PCI pour les placer dans un groupe ou leur donner l&apos;accès 👑 Leadership d&apos;un seul coup.
+                      ☑️ {tl.aideSelection}
                     </div>
                   )}
                   <label className="px-4 py-2 border-b flex items-center gap-3 text-xs cursor-pointer bg-white" style={{ borderColor: '#E0E0E0', color: '#666666' }}>
@@ -706,7 +714,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                       })
                       setLotMessage(null)
                     }} />
-                    Tout sélectionner ({classables.length} PCI affichés)
+                    {tl.toutSelectionner(classables.length)}
                   </label>
                   {lotMessage && (
                     <div className="px-4 py-2 text-sm" style={lotMessage.type === 'succes' ? { backgroundColor: '#E8F5E9', color: '#2E7D32' } : { backgroundColor: '#FDECEA', color: '#C62828' }}>
@@ -717,7 +725,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
               )
             })()}
             {pcisFiltres.length === 0 ? (
-              <div className="p-8 text-center" style={{ color: '#666666' }}>Aucun PCI trouvé</div>
+              <div className="p-8 text-center" style={{ color: '#666666' }}>{tl.aucunPci}</div>
             ) : (
               pcisFiltres.map(pci => {
                 const leader = nomLeader(pci.leader_id)
@@ -725,28 +733,28 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                   <div key={pci.id} className="p-4 border-b flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4" style={{ borderColor: '#E0E0E0', backgroundColor: selection.has(pci.id) ? '#FBF6E8' : undefined }}>
                     <div className="flex-1 flex gap-3 min-w-0">
                     {peutSelectionner(pci) ? (
-                      <input type="checkbox" aria-label={`Sélectionner ${pci.prenom_1} ${pci.nom_1}`} className="w-5 h-5 mt-0.5 flex-shrink-0 accent-yellow-600 cursor-pointer" checked={selection.has(pci.id)} onChange={() => basculerSelection(pci.id)} />
+                      <input type="checkbox" aria-label={tl.selectionner(`${pci.prenom_1} ${pci.nom_1}`)} className="w-5 h-5 mt-0.5 flex-shrink-0 accent-yellow-600 cursor-pointer" checked={selection.has(pci.id)} onChange={() => basculerSelection(pci.id)} />
                     ) : (
-                      <span className="w-5 flex-shrink-0 text-center text-sm mt-0.5" title={leader ? `Groupe géré par ${leader}` : 'Groupe géré par son leader'}>🔒</span>
+                      <span className="w-5 flex-shrink-0 text-center text-sm mt-0.5" title={tl.groupeGerePar(leader)}>🔒</span>
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold" style={{ color: '#1A2535' }}>
                         {pci.prenom_1} {pci.nom_1}
                         {pci.prenom_2 && <span className="text-sm font-normal ml-2" style={{ color: '#666666' }}>+ {pci.prenom_2} {pci.nom_2}</span>}
-                        {pci.statut === 'inactif' && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#ECEFF1', color: '#757575' }}>⏸️ Inactif</span>}
+                        {pci.statut === 'inactif' && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#ECEFF1', color: '#757575' }}>⏸️ {tl.inactif}</span>}
                         {pci.role === 'pci' && aLeadership(pci) && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ backgroundColor: '#FFF8E1', color: '#A07D1C' }}>👑 Leadership</span>}
                       </p>
-                      {pci.groupe && <p className="text-xs font-medium mt-0.5" style={{ color: '#C9A84C' }}>Groupe : {pci.groupe}{!peutClasser(pci) && <span title={leader ? `Groupe géré par ${leader}` : 'Groupe géré par son leader'}> 🔒</span>}</p>}
+                      {pci.groupe && <p className="text-xs font-medium mt-0.5" style={{ color: '#C9A84C' }}>{tl.groupeDe(pci.groupe)}{!peutClasser(pci) && <span title={tl.groupeGerePar(leader)}> 🔒</span>}</p>}
                       <p className="text-sm" style={{ color: '#666666' }}>{pci.courriel}</p>
                       <p className="text-sm" style={{ color: '#666666' }}>{pci.ville}, {pci.province} · #{pci.numero_amway}</p>
-                      {leader && <p className="text-xs mt-0.5" style={{ color: '#2E86C1' }}>Leader : {leader}</p>}
+                      {leader && <p className="text-xs mt-0.5" style={{ color: '#2E86C1' }}>{tl.leaderDe(leader)}</p>}
                       <p className="text-xs mt-1" style={{ color: '#4CAF7D' }}>
-                        Sans frais jusqu'au {pci.periode_sf_fin ? new Date(pci.periode_sf_fin).toLocaleDateString('fr-CA') : 'N/A'}
+                        {tl.sansFraisJusqu(pci.periode_sf_fin ? dateCourte(pci.periode_sf_fin, langue) : 'N/A')}
                       </p>
                     </div>
                     </div>
                     <button onClick={() => ouvrirProfil(pci)} className="px-3 py-1.5 rounded-lg text-xs font-medium" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>
-                      ℹ️ Profil
+                      ℹ️ {tl.profil}
                     </button>
                   </div>
                 )
@@ -763,22 +771,22 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl max-h-[96vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b" style={{ borderColor: '#E0E0E0' }}>
               <div>
-                <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>📄 Rapport des ventes de billets</h2>
+                <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>📄 {tl.rapportTitre}</h2>
                 <p className="text-xs" style={{ color: '#666666' }}>
-                  {filtreEvenement || 'Tous les événements'}{filtreGroupe ? ` · Groupe : ${libelleFiltreGroupe(filtreGroupe)}` : ''} · {billetsFiltres.length} billet{billetsFiltres.length > 1 ? 's' : ''}
+                  {filtreEvenement || tl.tousEvenements}{filtreGroupe ? ` · ${tl.groupeDe(libelleGroupe(filtreGroupe))}` : ''} · {tl.nbBillets(billetsFiltres.length)}
                 </p>
               </div>
-              <button onClick={fermerRapport} className="text-2xl leading-none px-2" style={{ color: '#999999' }} aria-label="Fermer">×</button>
+              <button onClick={fermerRapport} className="text-2xl leading-none px-2" style={{ color: '#999999' }} aria-label={tl.fermer}>×</button>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto">
-              {rapportChargement && <p className="p-10 text-center text-sm" style={{ color: '#666666' }}>⏳ Préparation du rapport...</p>}
+              {rapportChargement && <p className="p-10 text-center text-sm" style={{ color: '#666666' }}>⏳ {tl.preparation}</p>}
               {rapport && (
                 <>
                   {/* Aperçu : ordinateur et tablette (sur cellulaire, bouton pour l'ouvrir) */}
-                  <iframe src={rapport.url} title="Aperçu du rapport" className="hidden sm:block w-full border-0" style={{ height: '58vh', backgroundColor: '#F5F3EE' }} />
+                  <iframe src={rapport.url} title={tl.apercuRapport} className="hidden sm:block w-full border-0" style={{ height: '58vh', backgroundColor: '#F5F3EE' }} />
                   <div className="sm:hidden p-4">
-                    <a href={rapport.url} target="_blank" rel="noopener noreferrer" className="block text-center px-4 py-3 rounded-xl text-sm font-medium" style={{ backgroundColor: '#F5F3EE', color: '#1A2535' }}>👁️ Voir le rapport</a>
+                    <a href={rapport.url} target="_blank" rel="noopener noreferrer" className="block text-center px-4 py-3 rounded-xl text-sm font-medium" style={{ backgroundColor: '#F5F3EE', color: '#1A2535' }}>👁️ {tl.voirRapport}</a>
                   </div>
                 </>
               )}
@@ -787,25 +795,25 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
             {rapport && (
               <div className="border-t px-4 sm:px-6 py-4 space-y-3" style={{ borderColor: '#E0E0E0', backgroundColor: '#FCFBF8' }}>
                 {rapportEnvoi === 'envoye' ? (
-                  <p className="text-sm font-medium" style={{ color: '#2E7D32' }}>✓ Rapport envoyé à {rapportCourriel}. Vous pouvez fermer cette fenêtre.</p>
+                  <p className="text-sm font-medium" style={{ color: '#2E7D32' }}>{tl.rapportEnvoye(rapportCourriel)}</p>
                 ) : (
                   <>
-                    <p className="text-xs" style={{ color: '#666666' }}>Vérifiez le rapport ci-dessus, puis téléchargez-le ou envoyez-le par courriel.</p>
+                    <p className="text-xs" style={{ color: '#666666' }}>{tl.verifierRapport}</p>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input type="email" className="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
-                        placeholder="Courriel du destinataire (ex. responsable du sous-groupe)" value={rapportCourriel} onChange={e => setRapportCourriel(e.target.value)} />
+                        placeholder={tl.courrielDestinataire} value={rapportCourriel} onChange={e => setRapportCourriel(e.target.value)} />
                       <button onClick={envoyerRapport} disabled={rapportEnvoi === 'envoi' || !rapportCourriel.trim()} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-                        {rapportEnvoi === 'envoi' ? 'Envoi...' : '📧 Envoyer par courriel'}
+                        {rapportEnvoi === 'envoi' ? tl.envoi : `📧 ${tl.envoyerCourriel}`}
                       </button>
                     </div>
                     <input className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }}
-                      placeholder="Court message (optionnel)" maxLength={500} value={rapportMessage} onChange={e => setRapportMessage(e.target.value)} />
+                      placeholder={tl.messageOptionnel} maxLength={500} value={rapportMessage} onChange={e => setRapportMessage(e.target.value)} />
                   </>
                 )}
                 {rapportErreur && <p className="text-sm" style={{ color: '#C62828' }}>{rapportErreur}</p>}
                 <div className="flex justify-end gap-2">
-                  <a href={rapport.url} download={rapport.nomFichier} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#1A2535', color: 'white' }}>⬇️ Télécharger le PDF</a>
-                  <button onClick={fermerRapport} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#F5F3EE', color: '#666666' }}>Fermer</button>
+                  <a href={rapport.url} download={rapport.nomFichier} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#1A2535', color: 'white' }}>⬇️ {tl.telechargerPdf}</a>
+                  <button onClick={fermerRapport} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#F5F3EE', color: '#666666' }}>{tl.fermer}</button>
                 </div>
               </div>
             )}
@@ -819,65 +827,65 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
         <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4">
             <div className="flex justify-between items-start mb-4">
-              <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>Profil PCI</h2>
+              <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>{tl.profilPci}</h2>
               <button onClick={() => setProfilOuvert(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
             </div>
             <div className="space-y-3">
               <div className="rounded-lg p-4 space-y-2" style={{ backgroundColor: '#F5F3EE' }}>
                 <p className="font-semibold text-lg" style={{ color: '#1A2535' }}>{profilOuvert.prenom_1} {profilOuvert.nom_1}</p>
-                {profilOuvert.prenom_2 && <p className="text-sm" style={{ color: '#666666' }}>Co-PCI : {profilOuvert.prenom_2} {profilOuvert.nom_2}</p>}
+                {profilOuvert.prenom_2 && <p className="text-sm" style={{ color: '#666666' }}>{tl.coPci}{tl.dp}{profilOuvert.prenom_2} {profilOuvert.nom_2}</p>}
               </div>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Courriel</span>
+                  <span style={{ color: '#666666' }}>{tl.courriel}</span>
                   <span style={{ color: '#1A2535' }}>{profilOuvert.courriel}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Téléphone</span>
+                  <span style={{ color: '#666666' }}>{tl.telephone}</span>
                   <span style={{ color: '#1A2535' }}>{profilOuvert.telephone}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Ville</span>
+                  <span style={{ color: '#666666' }}>{tl.ville}</span>
                   <span style={{ color: '#1A2535' }}>{profilOuvert.ville}, {profilOuvert.province}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Numéro Amway</span>
+                  <span style={{ color: '#666666' }}>{tl.numeroAmway}</span>
                   <span style={{ color: '#1A2535' }}>#{profilOuvert.numero_amway}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Leader</span>
-                  <span style={{ color: '#2E86C1' }}>{!estAdmin && profilOuvert.leader_id === leaderConnecteId ? 'Vous' : nomLeader(profilOuvert.leader_id) ?? 'Aucun'}</span>
+                  <span style={{ color: '#666666' }}>{tl.leader}</span>
+                  <span style={{ color: '#2E86C1' }}>{!estAdmin && profilOuvert.leader_id === leaderConnecteId ? tl.vous : nomLeader(profilOuvert.leader_id) ?? tl.aucun}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Sans frais jusqu'au</span>
-                  <span style={{ color: '#4CAF7D' }}>{profilOuvert.periode_sf_fin ? new Date(profilOuvert.periode_sf_fin).toLocaleDateString('fr-CA') : 'N/A'}</span>
+                  <span style={{ color: '#666666' }}>{tl.sansFraisJusquAu}</span>
+                  <span style={{ color: '#4CAF7D' }}>{profilOuvert.periode_sf_fin ? dateCourte(profilOuvert.periode_sf_fin, langue) : 'N/A'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: '#666666' }}>Billets</span>
-                  <span style={{ color: '#1A2535' }}>{billets.filter(b => b.compte_id === profilOuvert.id).length} billet(s)</span>
+                  <span style={{ color: '#666666' }}>{tl.billets}</span>
+                  <span style={{ color: '#1A2535' }}>{tl.nbBilletsProfil(billets.filter(b => b.compte_id === profilOuvert.id).length)}</span>
                 </div>
               </div>
 
               <div className="border-t pt-3" style={{ borderColor: '#E0E0E0' }}>
-                <label className="block text-sm font-medium mb-1" style={{ color: '#C9A84C' }}>Groupe</label>
+                <label className="block text-sm font-medium mb-1" style={{ color: '#C9A84C' }}>{tl.groupe}</label>
                 {peutClasser(profilOuvert) ? (
                   <>
                     <div className="flex gap-2 flex-wrap">
-                      <input list="suggestions-groupes-profil" className="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder="Ex: MORIN ou MORIN / TREMBLAY" value={groupeEdit} onChange={e => setGroupeEdit(e.target.value)} />
+                      <input list="suggestions-groupes-profil" className="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder={tl.placeholderGroupe} value={groupeEdit} onChange={e => setGroupeEdit(e.target.value)} />
                       <datalist id="suggestions-groupes-profil">
                         {suggestionsPour(profilOuvert.leader_id).map(g => <option key={g} value={g} />)}
                       </datalist>
                       <button onClick={sauvegarderGroupe} disabled={sauvegroupeChargement} className="px-3 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: groupeSauvegarde ? '#4CAF7D' : '#C9A84C' }}>
-                        {sauvegroupeChargement ? '...' : groupeSauvegarde ? '✓' : 'Sauver'}
+                        {sauvegroupeChargement ? '...' : groupeSauvegarde ? '✓' : tl.sauver}
                       </button>
                     </div>
-                    <p className="text-xs mt-1" style={{ color: '#999999' }}>Sous-groupe : séparez avec « / » (ex. MORIN / TREMBLAY)</p>
+                    <p className="text-xs mt-1" style={{ color: '#999999' }}>{tl.aideSousGroupe}</p>
                     {groupeErreur && <p className="text-xs mt-1" style={{ color: '#C62828' }}>{groupeErreur}</p>}
                   </>
                 ) : (
                   <p className="text-sm" style={{ color: '#1A2535' }}>
-                    {profilOuvert.groupe ?? <span style={{ color: '#999999' }}>Aucun groupe</span>}
-                    <span className="block text-xs mt-1" style={{ color: '#999999' }}>🔒 Le groupe de ce PCI est géré par son leader{nomLeader(profilOuvert.leader_id) ? ` (${nomLeader(profilOuvert.leader_id)})` : ''}.</span>
+                    {profilOuvert.groupe ?? <span style={{ color: '#999999' }}>{tl.aucunGroupe}</span>}
+                    <span className="block text-xs mt-1" style={{ color: '#999999' }}>{tl.groupeGereParLeader(nomLeader(profilOuvert.leader_id))}</span>
                   </p>
                 )}
               </div>
@@ -888,11 +896,11 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                   <label className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer" style={{ borderColor: aLeadership(profilOuvert) ? '#C9A84C' : '#E0E0E0', backgroundColor: aLeadership(profilOuvert) ? '#FFF8E1' : undefined }}>
                     <input type="checkbox" className="w-5 h-5 mt-0.5 accent-yellow-600 cursor-pointer" checked={aLeadership(profilOuvert)} disabled={leadershipChargement} onChange={e => basculerLeadershipProfil(e.target.checked)} />
                     <span>
-                      <span className="block text-sm font-semibold" style={{ color: '#1A2535' }}>👑 Accès aux conférences Leadership</span>
-                      <span className="block text-xs mt-0.5" style={{ color: '#666666' }}>Ce PCI voit et peut acheter ses billets pour les conférences Leadership.</span>
+                      <span className="block text-sm font-semibold" style={{ color: '#1A2535' }}>👑 {tl.accesLeadership}</span>
+                      <span className="block text-xs mt-0.5" style={{ color: '#666666' }}>{tl.accesLeadershipAide}</span>
                     </span>
                   </label>
-                  {leadershipChargement && <p className="text-xs mt-1" style={{ color: '#999999' }}>Enregistrement...</p>}
+                  {leadershipChargement && <p className="text-xs mt-1" style={{ color: '#999999' }}>{tl.enregistrement}</p>}
                   {leadershipErreur && <p className="text-xs mt-1" style={{ color: '#C62828' }}>{leadershipErreur}</p>}
                 </div>
               )}
@@ -900,29 +908,29 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
               {/* Statut Actif / Inactif — pas pour soi-même ni pour une demande en attente */}
               {profilOuvert.id !== leaderConnecteId && (profilOuvert.statut === 'actif' || profilOuvert.statut === 'inactif') && (
                 <div className="border-t pt-3" style={{ borderColor: '#E0E0E0' }}>
-                  <label className="block text-sm font-medium mb-1" style={{ color: '#C9A84C' }}>Statut</label>
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#C9A84C' }}>{tl.statut}</label>
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: '#4CAF7D' }}>
-                      <input type="radio" name="statut-profil" checked={statutEdit === 'actif'} onChange={() => setStatutEdit('actif')} /> Actif
+                      <input type="radio" name="statut-profil" checked={statutEdit === 'actif'} onChange={() => setStatutEdit('actif')} /> {tl.actif}
                     </label>
                     <label className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: '#757575' }}>
-                      <input type="radio" name="statut-profil" checked={statutEdit === 'inactif'} onChange={() => setStatutEdit('inactif')} /> Inactif
+                      <input type="radio" name="statut-profil" checked={statutEdit === 'inactif'} onChange={() => setStatutEdit('inactif')} /> {tl.inactif}
                     </label>
                     <button onClick={sauvegarderStatut} disabled={statutChargement || statutEdit === profilOuvert.statut} className="ml-auto px-3 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: statutSauvegarde ? '#4CAF7D' : '#C9A84C' }}>
-                      {statutChargement ? '...' : statutSauvegarde ? '✓' : 'Sauver'}
+                      {statutChargement ? '...' : statutSauvegarde ? '✓' : tl.sauver}
                     </button>
                   </div>
-                  <p className="text-xs mt-1" style={{ color: '#999999' }}>Un PCI inactif garde tous ses billets et son historique.</p>
+                  <p className="text-xs mt-1" style={{ color: '#999999' }}>{tl.inactifAide}</p>
                 </div>
               )}
             </div>
 
             <button onClick={() => setProfilOuvert(null)} className="w-full mt-6 py-2 rounded-lg text-sm font-medium text-white" style={{ backgroundColor: '#C9A84C' }}>
-              Fermer
+              {tl.fermer}
             </button>
           </div>
         </div>
       )}
     </div>
   )
-}
+}

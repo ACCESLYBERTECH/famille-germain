@@ -99,9 +99,9 @@ export function saisieOuverte(ev: { date_debut: string; reconnaissances_date_lim
   return aujourdhui <= dateLimiteSaisie(ev)
 }
 
-export function dateLongue(d: string): string {
+export function dateLongue(d: string, langue: 'fr' | 'en' = 'fr'): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d)
-  return date.toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return date.toLocaleDateString(langue === 'en' ? 'en-CA' : 'fr-CA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 export const LONGUEURS = { nom: 120, lieu: 80, autre: 200 }

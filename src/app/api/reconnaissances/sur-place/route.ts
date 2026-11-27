@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
+import { getT } from '@/i18n/serveur'
 import { supabaseAdmin, verifierAcces } from '@/lib/reconnaissancesServeur'
 
 // Enregistrer les nombres « sur place » du leader pour un événement (toutes les villes d'un coup)
 export async function POST(request: Request) {
+  const te = (await getT()).erreursLeader
   try {
     const corps = await request.json()
     const acces = await verifierAcces(corps.evenement_id)
@@ -20,7 +22,7 @@ export async function POST(request: Request) {
     for (const l of Array.isArray(corps.lignes) ? corps.lignes : []) {
       const nombre = Math.floor(Number(l?.nombre))
       if (!Number.isFinite(nombre) || nombre <= 0) continue
-      if (nombre > 9999) return NextResponse.json({ error: 'Nombre trop grand (maximum 9999).' }, { status: 400 })
+      if (nombre > 9999) return NextResponse.json({ error: te.nombreTropGrand }, { status: 400 })
       const villeId = sansVilles ? null : (typeof l.ville_id === 'string' && villesValides.has(l.ville_id) ? l.ville_id : undefined)
       if (villeId === undefined || !typesValides.has(l?.type_id)) continue
       lignes.push({ ville_id: villeId, type_id: l.type_id, nombre })

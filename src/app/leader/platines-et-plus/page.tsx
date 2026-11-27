@@ -7,6 +7,7 @@ import NonAccessibleDeveloppeur from '@/components/NonAccessibleDeveloppeur'
 import PlatinesEtPlus from './PlatinesEtPlus'
 import { ordonnerLeaders } from '@/lib/reconnaissances'
 import { entreesDesLeadersDuHaut } from '@/lib/reconnaissancesServeur'
+import { getT } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,6 +26,7 @@ export default async function PlatinesEtPlusPage() {
     .eq('id', user.id)
     .single()
 
+  const tl = (await getT()).leader
   if (compte?.role === 'developpeur') return <NonAccessibleDeveloppeur prenom={compte.prenom_1 ?? ''} titre="Platines et plus" />
   if (compte?.role !== 'leader' && compte?.role !== 'admin') redirect('/')
   if (compte?.role === 'leader' && compte?.statut !== 'actif') return <CompteNonActif prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} statut={compte?.statut} />
@@ -103,8 +105,8 @@ export default async function PlatinesEtPlusPage() {
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-6xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>Platines et plus</h1>
-        <p className="text-sm mb-6" style={{ color: '#666666' }}>Billets et profils de votre groupe</p>
+        <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>{tl.titre}</h1>
+        <p className="text-sm mb-6" style={{ color: '#666666' }}>{tl.sousTitre}</p>
         <PlatinesEtPlus
           pcis={pcis}
           billets={billets ?? []}
@@ -125,4 +127,4 @@ export default async function PlatinesEtPlusPage() {
       </div>
     </div>
   )
-}
+}

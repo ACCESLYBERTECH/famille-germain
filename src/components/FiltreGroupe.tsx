@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react'
 import { arbreGroupes, SANS_GROUPE } from '@/lib/groupes'
+import { useLangue, useT } from '@/i18n/client'
+import { dict } from '@/i18n'
 
 interface Props {
   valeur: string
@@ -13,18 +15,24 @@ interface Props {
   // Vue leader : ses propres groupes s'appellent « Mes groupes », les autres ont un 🔒
   moiId?: string
   className?: string
+  // Vrai : suit la langue choisie (page des leaders). Les pages admin restent en français.
+  traduire?: boolean
 }
 
 const ESPACE = '   '
 
 // Liste déroulante des groupes en arbre (une section par leader, sous-groupes indentés)
-export default function FiltreGroupe({ valeur, onChange, elements, filtreLeader = '', nomLeader, moiId, className }: Props) {
+export default function FiltreGroupe({ valeur, onChange, elements, filtreLeader = '', nomLeader, moiId, className, traduire = false }: Props) {
+  const tTraduit = useT().leader
+  const langueChoisie = useLangue()
+  const tl = traduire ? tTraduit : dict('fr').leader
+  const langue = traduire ? langueChoisie : 'fr'
   const { sections, sansGroupe } = useMemo(() => arbreGroupes(elements, filtreLeader), [elements, filtreLeader])
 
   const titreSection = (leaderId: string) => {
-    if (moiId && leaderId === moiId) return 'Mes groupes'
-    const nom = leaderId ? nomLeader?.(leaderId) : null
-    const titre = leaderId ? `Groupes de ${nom ?? 'un autre leader'}` : 'PCI sans leader'
+    if (moiId && leaderId === moiId) return tl.mesGroupes
+    const nom = leaderId ? nomLeader?.(leaderId) ?? null : null
+    const titre = leaderId ? tl.groupesDe(nom) : tl.pciSansLeader
     return moiId ? `${titre} 🔒` : titre
   }
 
@@ -32,7 +40,7 @@ export default function FiltreGroupe({ valeur, onChange, elements, filtreLeader 
   const sectionsTriees = [...sections].sort((a, b) => {
     if (moiId && a.leaderId === moiId) return -1
     if (moiId && b.leaderId === moiId) return 1
-    return titreSection(a.leaderId).localeCompare(titreSection(b.leaderId), 'fr-CA')
+    return titreSection(a.leaderId).localeCompare(titreSection(b.leaderId), langue === 'en' ? 'en-CA' : 'fr-CA')
   })
 
   const options = (s: typeof sections[number]) => s.noeuds.map(n => (
@@ -43,7 +51,7 @@ export default function FiltreGroupe({ valeur, onChange, elements, filtreLeader 
 
   return (
     <select className={className ?? 'border rounded-lg px-3 py-2 text-sm outline-none max-w-full'} style={{ borderColor: '#E0E0E0' }} value={valeur} onChange={e => onChange(e.target.value)}>
-      <option value="">Tous les groupes</option>
+      <option value="">{tl.tousGroupes}</option>
       {sectionsTriees.length === 1 && !(moiId && sectionsTriees[0].leaderId !== moiId)
         ? options(sectionsTriees[0])
         : sectionsTriees.map(s => (
@@ -51,7 +59,7 @@ export default function FiltreGroupe({ valeur, onChange, elements, filtreLeader 
               {options(s)}
             </optgroup>
           ))}
-      {sansGroupe > 0 && <option value={SANS_GROUPE}>Sans groupe ({sansGroupe})</option>}
+      {sansGroupe > 0 && <option value={SANS_GROUPE}>{tl.sansGroupe} ({sansGroupe})</option>}
     </select>
   )
 }

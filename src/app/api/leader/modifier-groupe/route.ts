@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { cleGroupe } from '@/lib/groupes'
@@ -12,27 +13,28 @@ const supabaseAdmin = createAdminClient(
 // Règle : un leader classe SEULEMENT ses propres PCI (ceux qui l'ont choisi comme leader).
 // Les PCI de ses leaders en dessous restent visibles, mais leur groupe appartient à leur leader.
 export async function POST(request: Request) {
+  const te = (await getT()).erreursLeader
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: te.nonAutorise }, { status: 401 })
 
     const { data: compte } = await supabase.from('comptes').select('role, statut').eq('id', user.id).single()
     const estAdmin = compte?.role === 'admin'
     if (!estAdmin && (compte?.role !== 'leader' || compte?.statut !== 'actif')) {
-      return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
+      return NextResponse.json({ error: te.nonAutorise }, { status: 401 })
     }
 
     const corps = await request.json()
     // Un seul PCI ({ id }) ou plusieurs ({ ids: [...] })
     const ids: string[] = Array.isArray(corps.ids) ? corps.ids : corps.id ? [corps.id] : []
     if (ids.length === 0 || ids.length > 1000 || ids.some(id => typeof id !== 'string')) {
-      return NextResponse.json({ error: 'Aucun PCI sélectionné' }, { status: 400 })
+      return NextResponse.json({ error: te.aucunPciSelectionne }, { status: 400 })
     }
 
     const groupe = cleGroupe(typeof corps.groupe === 'string' ? corps.groupe : '')
     if (groupe.length > 120) {
-      return NextResponse.json({ error: 'Nom de groupe trop long (120 caractères maximum)' }, { status: 400 })
+      return NextResponse.json({ error: te.groupeTropLong }, { status: 400 })
     }
 
     if (!estAdmin) {
@@ -43,7 +45,7 @@ export async function POST(request: Request) {
       const tousAMoi = (proprietaires ?? []).length === ids.length &&
         (proprietaires ?? []).every((p: { leader_id: string | null }) => p.leader_id === user.id)
       if (!tousAMoi) {
-        return NextResponse.json({ error: "Vous pouvez classer seulement vos propres PCI. Le groupe d'un PCI appartient à son leader." }, { status: 403 })
+        return NextResponse.json({ error: te.seulementVosPci }, { status: 403 })
       }
     }
 
