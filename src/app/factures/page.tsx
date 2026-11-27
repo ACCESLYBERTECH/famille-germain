@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import MesFactures, { type Facture } from './MesFactures'
 import { regrouperAchats } from '@/lib/factures'
+import { getLangue } from '@/i18n/serveur'
+import { dict, texteLangue } from '@/i18n'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -17,6 +19,8 @@ export default async function MesFacturesPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/connexion')
 
+  const langue = await getLangue()
+  const t = dict(langue).factures
   const { data: compte } = await supabase
     .from('comptes')
     .select('prenom_1, role')
@@ -26,13 +30,13 @@ export default async function MesFacturesPage() {
   const [{ data: billets }, { data: banquets }] = await Promise.all([
     supabaseAdmin
       .from('billets')
-      .select('id, nom_pci, prix_paye, prix_total, statut, est_sans_frais, created_at, stripe_payment_intent_id, evenements(nom, date_debut)')
+      .select('id, nom_pci, prix_paye, prix_total, statut, est_sans_frais, created_at, stripe_payment_intent_id, evenements(*)')
       .eq('compte_id', user.id)
       .eq('est_sans_frais', false)
       .gt('prix_paye', 0),
     supabaseAdmin
       .from('billets_banquets')
-      .select('id, nom_pci, prix_paye, prix_total, statut, cree_at, banquets(nom, evenement:evenements(nom, date_debut))')
+      .select('id, nom_pci, prix_paye, prix_total, statut, cree_at, banquets(*, evenement:evenements(*))')
       .eq('compte_id', user.id),
   ])
 
@@ -46,7 +50,7 @@ export default async function MesFacturesPage() {
         type: 'billet' as const,
         numero: `BIL-${premier.id.slice(0, 8).toUpperCase()}`,
         dateAchat: premier.created_at,
-        titre: premier.evenements?.nom ?? 'Événement',
+        titre: texteLangue(langue, premier.evenements?.nom, premier.evenements?.nom_en) || t.evenement,
         dateEvenement: premier.evenements?.date_debut ?? null,
         pour: groupe.map(b => b.nom_pci).join(', '),
         nbBillets: groupe.length,
@@ -60,7 +64,7 @@ export default async function MesFacturesPage() {
       type: 'banquet' as const,
       numero: `BAN-${b.id.slice(0, 8).toUpperCase()}`,
       dateAchat: b.cree_at,
-      titre: `${b.banquets?.nom ?? 'Banquet'} — ${b.banquets?.evenement?.nom ?? ''}`,
+      titre: `${texteLangue(langue, b.banquets?.nom, b.banquets?.nom_en) || t.banquet} — ${texteLangue(langue, b.banquets?.evenement?.nom, b.banquets?.evenement?.nom_en)}`,
       dateEvenement: b.banquets?.evenement?.date_debut ?? null,
       pour: b.nom_pci,
       nbBillets: 1,
@@ -74,8 +78,8 @@ export default async function MesFacturesPage() {
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-3xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>Mes factures</h1>
-        <p className="text-sm mb-6" style={{ color: '#666666' }}>Tous vos achats payés, du plus récent au plus ancien.</p>
+        <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>{t.titre}</h1>
+        <p className="text-sm mb-6" style={{ color: '#666666' }}>{t.sousTitre}</p>
         <MesFactures factures={factures} />
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 
@@ -25,10 +26,11 @@ function calculerTaxesEtFrais(prixBase: number) {
 }
 
 export async function POST(request: NextRequest) {
+  const te = (await getT()).erreursAchat
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ erreur: 'Non autorisé' }, { status: 401 })
+    if (!user) return NextResponse.json({ erreur: te.nonAutorise }, { status: 401 })
 
     const { banquet_id, billet_id, allergies } = await request.json()
 
@@ -38,7 +40,7 @@ export async function POST(request: NextRequest) {
       .eq('id', banquet_id)
       .single()
 
-    if (!banquet) return NextResponse.json({ erreur: 'Banquet introuvable' }, { status: 404 })
+    if (!banquet) return NextResponse.json({ erreur: te.banquetIntrouvable }, { status: 404 })
 
     const { data: billet } = await supabaseAdmin
       .from('billets')
@@ -48,7 +50,7 @@ export async function POST(request: NextRequest) {
       .eq('est_sans_frais', true)
       .single()
 
-    if (!billet) return NextResponse.json({ erreur: 'Billet invalide' }, { status: 403 })
+    if (!billet) return NextResponse.json({ erreur: te.billetInvalide }, { status: 403 })
 
     const { data: banquetExistant } = await supabaseAdmin
       .from('billets_banquets')
@@ -58,7 +60,7 @@ export async function POST(request: NextRequest) {
       .neq('statut', 'rembourse')
       .single()
 
-    if (banquetExistant) return NextResponse.json({ erreur: 'Banquet déjà acheté pour ce billet' }, { status: 400 })
+    if (banquetExistant) return NextResponse.json({ erreur: te.banquetDejaAchete }, { status: 400 })
 
     const { tps, tvq, fraisStripe, totalGrossUp } = calculerTaxesEtFrais(banquet.prix)
 
@@ -90,6 +92,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Stripe banquet error:', error)
-    return NextResponse.json({ erreur: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ erreur: te.serveur }, { status: 500 })
   }
-}
+}

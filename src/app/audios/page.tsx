@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { aAccesAudios, DUREE_LIEN_AUDIO_SECONDES } from '@/lib/audios'
 import AudiosClient from './AudiosClient'
+import { getLangue } from '@/i18n/serveur'
+import { dict, texteLangue } from '@/i18n'
+import { dateLongue } from '@/i18n/format'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -22,6 +25,9 @@ export default async function AudiosPage() {
     .eq('id', user.id)
     .single()
 
+  const langue = await getLangue()
+  const t = dict(langue).audios
+
   if (!aAccesAudios(compte)) {
     return (
       <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
@@ -29,8 +35,8 @@ export default async function AudiosPage() {
         <div className="max-w-2xl mx-auto pt-20 px-4 text-center">
           <div className="bg-white rounded-2xl shadow p-8">
             <p className="text-4xl mb-3">🎧</p>
-            <p className="text-lg font-medium mb-2" style={{ color: '#1A2535' }}>Cette page n&apos;est plus accessible</p>
-            <p className="text-sm" style={{ color: '#666666' }}>Les audios sont réservés aux nouveaux PCI pendant leur première année.</p>
+            <p className="text-lg font-medium mb-2" style={{ color: '#1A2535' }}>{t.plusAccessible}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>{t.reserves}</p>
           </div>
         </div>
       </div>
@@ -39,12 +45,12 @@ export default async function AudiosPage() {
 
   const { data: categories } = await supabaseAdmin
     .from('audio_categories')
-    .select('id, nom, ordre')
+    .select('*')
     .order('ordre', { ascending: true })
 
   const { data: audios } = await supabaseAdmin
     .from('audios')
-    .select('id, categorie_id, titre, description, chemin, ordre')
+    .select('*')
     .eq('actif', true)
     .order('ordre', { ascending: true })
 
@@ -57,24 +63,24 @@ export default async function AudiosPage() {
   const audiosAvecLien = (audios ?? []).map(a => ({
     id: a.id,
     categorie_id: a.categorie_id,
-    titre: a.titre,
-    description: a.description,
+    titre: texteLangue(langue, a.titre, a.titre_en),
+    description: texteLangue(langue, a.description, a.description_en) || null,
     url: (liens ?? []).find(l => l.path === a.chemin)?.signedUrl ?? '',
   })).filter(a => a.url)
 
   const finPeriode = compte?.periode_sf_fin
-    ? new Date(compte.periode_sf_fin).toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' })
+    ? dateLongue(String(compte.periode_sf_fin).split('T')[0], langue, false)
     : null
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-3xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>🎧 Audios</h1>
+        <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>{t.titre}</h1>
         <p className="text-sm mb-6" style={{ color: '#666666' }}>
-          Audios de formation réservés aux nouveaux PCI{finPeriode && (compte?.role === 'pci' || compte?.role === 'leader') ? ` — accessibles jusqu'au ${finPeriode}` : ''}.
+          {t.sousTitre}{finPeriode && (compte?.role === 'pci' || compte?.role === 'leader') ? t.jusquau(finPeriode) : ''}.
         </p>
-        <AudiosClient categories={categories ?? []} audios={audiosAvecLien} />
+        <AudiosClient categories={(categories ?? []).map((c: any) => ({ id: c.id, nom: texteLangue(langue, c.nom, c.nom_en), ordre: c.ordre }))} audios={audiosAvecLien} />
       </div>
     </div>
   )

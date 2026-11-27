@@ -4,6 +4,7 @@ import Navbar from '@/components/Navbar'
 import FormulaireAchat from './FormulaireAchat'
 import { peutVoirEvenement } from '@/lib/leadership'
 import { maintenantQuebec } from '@/lib/heureQuebec'
+import { getT } from '@/i18n/serveur'
 
 interface Props {
   searchParams: Promise<{ evenement_id?: string }>
@@ -58,11 +59,13 @@ export default async function AchatPage({ searchParams }: Props) {
   const palierActuel = paliers.find((p: { date_fin: string }) => new Date(p.date_fin) > maintenant)
   const prix = palierActuel ? palierActuel.prix : paliers[paliers.length - 1]?.prix ?? 0
 
+  const t = await getT()
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>Acheter un billet</h1>
+        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>{t.achat.titre}</h1>
         <FormulaireAchat
           evenement={evenement}
           compte={compte}
@@ -74,4 +77,4 @@ export default async function AchatPage({ searchParams }: Props) {
       </div>
     </div>
   )
-}
+}

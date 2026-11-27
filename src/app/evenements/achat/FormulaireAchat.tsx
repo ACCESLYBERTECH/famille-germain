@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js'
 import type { Compte, Evenement } from '@/lib/types'
+import { useLangue, useT } from '@/i18n/client'
+import { texteLangue } from '@/i18n'
+import { dateLongue, formatArgent } from '@/i18n/format'
+import { OPTIONS_ALLERGIES, libelleAllergie } from '@/lib/allergies'
 
 interface Props {
   evenement: Evenement
@@ -23,16 +27,6 @@ interface DetailPrix {
   prixTotal: number
 }
 
-const ALLERGIES_OPTIONS = [
-  '🥜 Noix et arachides',
-  '🌾 Gluten (céréales)',
-  '🥛 Lactose (produits laitiers)',
-  '🥚 Œufs',
-  '🐟 Poisson',
-  '🦐 Crustacés et fruits de mer',
-  '🌿 Végétarien',
-  '🌱 Végétalien (vegan)',
-]
 
 function SectionAllergiesPersonne({ nom, allergies, setAllergies, autreAllergie, setAutreAllergie }: {
   nom: string
@@ -49,22 +43,24 @@ function SectionAllergiesPersonne({ nom, allergies, setAllergies, autreAllergie,
   }
 
   const prenom = nom.split(' ')[0]
+  const langue = useLangue()
+  const ta = useT().achat
 
   return (
     <div className="rounded-xl p-4 space-y-3" style={{ backgroundColor: '#F8F7F4', border: '1px solid #E0E0E0' }}>
-      <p className="text-sm font-bold" style={{ color: '#1A2535' }}>🍽️ Allergies — <span style={{ color: '#C9A84C' }}>{prenom}</span></p>
-      <p className="text-xs" style={{ color: '#666666' }}>Sélectionnez tout ce qui s'applique (optionnel)</p>
+      <p className="text-sm font-bold" style={{ color: '#1A2535' }}>{ta.allergiesDe} <span style={{ color: '#C9A84C' }}>{prenom}</span></p>
+      <p className="text-xs" style={{ color: '#666666' }}>{ta.selectionnezTout}</p>
       <div className="grid grid-cols-1 gap-2">
-        {ALLERGIES_OPTIONS.map(option => (
+        {OPTIONS_ALLERGIES.map(option => (
           <label key={option} className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={allergies.includes(option)} onChange={() => toggleAllergie(option)} className="rounded" />
-            <span className="text-sm" style={{ color: '#1A2535' }}>{option}</span>
+            <span className="text-sm" style={{ color: '#1A2535' }}>{libelleAllergie(option, langue)}</span>
           </label>
         ))}
       </div>
       <div>
-        <label className="block text-xs font-medium mb-1" style={{ color: '#666666' }}>✏️ Autre allergie ou précision</label>
-        <input type="text" className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0', backgroundColor: 'white' }} placeholder="Ex: intolérance au soya, diabétique..." value={autreAllergie} onChange={e => setAutreAllergie(e.target.value)} />
+        <label className="block text-xs font-medium mb-1" style={{ color: '#666666' }}>{ta.autreAllergie}</label>
+        <input type="text" className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0', backgroundColor: 'white' }} placeholder={ta.placeholderAutre} value={autreAllergie} onChange={e => setAutreAllergie(e.target.value)} />
       </div>
     </div>
   )
@@ -83,6 +79,8 @@ function FormulairePaiement({ evenement, compte, nomsSelectionnes, estSansFrais,
   const elements = useElements()
   const [chargement, setChargement] = useState(false)
   const [erreur, setErreur] = useState('')
+  const langue = useLangue()
+  const ta = useT().achat
 
   async function handlePayer() {
     if (!stripe || !elements) return
@@ -99,7 +97,7 @@ function FormulairePaiement({ evenement, compte, nomsSelectionnes, estSansFrais,
     })
 
     if (error) {
-      setErreur(error.message ?? 'Erreur de paiement.')
+      setErreur(error.message ?? ta.erreurPaiement)
       setChargement(false)
     }
   }
@@ -109,7 +107,7 @@ function FormulairePaiement({ evenement, compte, nomsSelectionnes, estSansFrais,
       <PaymentElement />
       {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
       <button onClick={handlePayer} disabled={chargement || !stripe} className="w-full py-3 rounded-lg text-white font-medium text-sm disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-        {chargement ? 'Traitement...' : `Payer ${detailPrix.prixTotal.toFixed(2)} $`}
+        {chargement ? ta.traitement : ta.payer(formatArgent(detailPrix.prixTotal, langue))}
       </button>
     </div>
   )
@@ -117,6 +115,11 @@ function FormulairePaiement({ evenement, compte, nomsSelectionnes, estSansFrais,
 
 export default function FormulaireAchat({ evenement, compte, estSansFrais, prix, stripePublicKey, nomsDejaPris }: Props) {
   const router = useRouter()
+  const langue = useLangue()
+  const t = useT()
+  const ta = t.achat
+  const argent = (n: number) => formatArgent(n, langue)
+  const nomEvenement = texteLangue(langue, evenement.nom, (evenement as any).nom_en)
   const [nomsSelectionnes, setNomsSelectionnes] = useState<string[]>([])
   const [modesParticipation, setModesParticipation] = useState<Record<string, string>>({})
   const [clientSecret, setClientSecret] = useState('')
@@ -166,7 +169,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
       const data = allergiesParPersonne[nom]
       if (!data) continue
       const liste = [...data.allergies]
-      if (data.autre.trim()) liste.push(`Autre: ${data.autre.trim()}`)
+      if (data.autre.trim()) liste.push(`Autre: ${data.autre.trim()}`) // valeur enregistrée en français
       if (liste.length > 0) result[nom] = liste
     }
     return Object.keys(result).length > 0 ? JSON.stringify(result) : null
@@ -174,7 +177,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
 
   async function handleContinuer() {
     if (nomsSelectionnes.length === 0) {
-      setErreur('Veuillez sélectionner au moins un nom.'); return
+      setErreur(ta.choisirNom); return
     }
     setErreur('')
 
@@ -235,9 +238,9 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
 
       {/* Résumé événement */}
       <div className="rounded-lg p-4 mb-6" style={{ backgroundColor: '#F5F3EE' }}>
-        <p className="font-bold" style={{ color: '#1A2535' }}>{evenement.nom}</p>
+        <p className="font-bold" style={{ color: '#1A2535' }}>{nomEvenement}</p>
         <p className="text-sm mt-1" style={{ color: '#666666' }}>
-          {new Date(evenement.date_debut).toLocaleDateString('fr-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          {dateLongue(evenement.date_debut.split('T')[0], langue)}
         </p>
         {evenement.lieu && <p className="text-sm" style={{ color: '#666666' }}>{evenement.lieu}</p>}
       </div>
@@ -246,7 +249,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
       {etape === 'selection' && (
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-2" style={{ color: '#1A2535' }}>Ce billet est pour :</label>
+            <label className="block text-sm font-medium mb-2" style={{ color: '#1A2535' }}>{ta.billetPour}</label>
             <div className="space-y-3">
               {nomsDisponibles.map(nom => {
                 const dejaPris = nomsDejaPris.includes(nom)
@@ -258,22 +261,22 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
                       <input type="checkbox" checked={selectionne} disabled={dejaPris} onChange={() => !dejaPris && toggleNom(nom)} />
                       <div className="flex-1">
                         <span className="font-medium" style={{ color: '#1A2535' }}>{nom}</span>
-                        {dejaPris && <span className="ml-2 text-xs" style={{ color: '#E57373' }}>Billet déjà acheté</span>}
+                        {dejaPris && <span className="ml-2 text-xs" style={{ color: '#E57373' }}>{ta.dejaAchete}</span>}
                       </div>
                     </label>
 
                     {/* Mode participation sous chaque nom coché */}
                     {selectionne && (
                       <div className="ml-3 mt-2 p-3 rounded-lg" style={{ backgroundColor: '#F8F7F4', border: '1px solid #E8E4DC' }}>
-                        <p className="text-xs font-medium mb-2" style={{ color: '#1A2535' }}>Comment {nom.split(' ')[0]} compte-t-il assister?</p>
+                        <p className="text-xs font-medium mb-2" style={{ color: '#1A2535' }}>{ta.commentAssister(nom.split(' ')[0])}</p>
                         <div className="flex gap-3">
                           <label className="flex items-center gap-2 cursor-pointer flex-1 p-2 rounded-lg border transition-colors" style={{ borderColor: mode === 'sur_place' ? '#C9A84C' : '#E0E0E0', backgroundColor: mode === 'sur_place' ? '#FFF8E1' : 'white' }}>
                             <input type="radio" name={`mode-${nom}`} checked={mode === 'sur_place'} onChange={() => setMode(nom, 'sur_place')} />
-                            <p className="text-xs font-medium" style={{ color: '#1A2535' }}>🏛️ Sur place</p>
+                            <p className="text-xs font-medium" style={{ color: '#1A2535' }}>{ta.surPlace}</p>
                           </label>
                           <label className="flex items-center gap-2 cursor-pointer flex-1 p-2 rounded-lg border transition-colors" style={{ borderColor: mode === 'virtuel' ? '#2E86C1' : '#E0E0E0', backgroundColor: mode === 'virtuel' ? '#E3F2FD' : 'white' }}>
                             <input type="radio" name={`mode-${nom}`} checked={mode === 'virtuel'} onChange={() => setMode(nom, 'virtuel')} />
-                            <p className="text-xs font-medium" style={{ color: '#1A2535' }}>💻 Virtuel</p>
+                            <p className="text-xs font-medium" style={{ color: '#1A2535' }}>{ta.virtuel}</p>
                           </label>
                         </div>
                       </div>
@@ -288,36 +291,36 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           <div className="border-t pt-4 space-y-2" style={{ borderColor: '#E0E0E0' }}>
             {estSansFrais ? (
               <div className="flex justify-between items-center">
-                <span className="text-sm" style={{ color: '#666666' }}>Billet{nomsSelectionnes.length > 1 ? 's' : ''}</span>
-                <span className="font-bold" style={{ color: '#4CAF7D' }}>Sans frais</span>
+                <span className="text-sm" style={{ color: '#666666' }}>{ta.billets(nomsSelectionnes.length)}</span>
+                <span className="font-bold" style={{ color: '#4CAF7D' }}>{t.evenements.sansFrais}</span>
               </div>
             ) : nomsSelectionnes.length > 0 ? (
               <>
                 <div className="flex justify-between text-sm" style={{ color: '#666666' }}>
-                  <span>Sous-total ({nomsSelectionnes.length} billet{nomsSelectionnes.length > 1 ? 's' : ''} × {prix.toFixed(2)} $)</span>
-                  <span>{(prix * nomsSelectionnes.length).toFixed(2)} $</span>
+                  <span>{ta.sousTotalBillets(nomsSelectionnes.length, argent(prix))}</span>
+                  <span>{argent(prix * nomsSelectionnes.length)}</span>
                 </div>
                 <div className="flex justify-between text-sm" style={{ color: '#666666' }}>
-                  <span>TPS (5%)</span>
-                  <span>{(prix * nomsSelectionnes.length * 0.05).toFixed(2)} $</span>
+                  <span>{ta.tps}</span>
+                  <span>{argent(prix * nomsSelectionnes.length * 0.05)}</span>
                 </div>
                 <div className="flex justify-between text-sm" style={{ color: '#666666' }}>
-                  <span>TVQ (9.975%)</span>
-                  <span>{(prix * nomsSelectionnes.length * 0.09975).toFixed(2)} $</span>
+                  <span>{ta.tvq}</span>
+                  <span>{argent(prix * nomsSelectionnes.length * 0.09975)}</span>
                 </div>
                 <div className="flex justify-between text-sm" style={{ color: '#666666' }}>
-                  <span>Frais de traitement</span>
-                  <span>calculés au prochain écran</span>
+                  <span>{ta.fraisTraitement}</span>
+                  <span>{ta.calculesEnsuite}</span>
                 </div>
                 <div className="flex justify-between font-bold border-t pt-2" style={{ borderColor: '#E0E0E0', color: '#1A2535' }}>
-                  <span>Total estimé</span>
-                  <span>{(prix * nomsSelectionnes.length * 1.14975).toFixed(2)} $+</span>
+                  <span>{ta.totalEstime}</span>
+                  <span>{argent(prix * nomsSelectionnes.length * 1.14975)}+</span>
                 </div>
               </>
             ) : (
               <div className="flex justify-between text-sm" style={{ color: '#666666' }}>
-                <span>Prix par billet</span>
-                <span>{prix.toFixed(2)} $ + taxes</span>
+                <span>{ta.prixParBillet}</span>
+                <span>{argent(prix)} {ta.plusTaxes}</span>
               </div>
             )}
           </div>
@@ -325,7 +328,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
 
           <button onClick={handleContinuer} disabled={chargement || nomsSelectionnes.length === 0} className="w-full py-3 rounded-lg text-white font-medium text-sm disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-            {chargement ? 'Chargement...' : estSansFrais ? 'Confirmer — Sans frais' : 'Continuer →'}
+            {chargement ? t.commun.chargement : estSansFrais ? ta.confirmerSansFrais : ta.continuer}
           </button>
         </div>
       )}
@@ -334,8 +337,8 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
       {etape === 'allergies' && (
         <div className="space-y-4">
           <div className="rounded-lg p-3" style={{ backgroundColor: '#FFF8E1', border: '1px solid #FFE082' }}>
-            <p className="text-sm font-medium" style={{ color: '#1A2535' }}>🍽️ Le banquet est inclus avec votre billet</p>
-            <p className="text-xs mt-1" style={{ color: '#666666' }}>Indiquez les allergies ou restrictions alimentaires pour chaque personne.</p>
+            <p className="text-sm font-medium" style={{ color: '#1A2535' }}>{ta.banquetInclus}</p>
+            <p className="text-xs mt-1" style={{ color: '#666666' }}>{ta.indiquerAllergies}</p>
           </div>
 
           {/* Un tableau par personne sélectionnée */}
@@ -353,11 +356,11 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
 
           <button onClick={procederAchat} disabled={chargement} className="w-full py-3 rounded-lg text-white font-medium text-sm disabled:opacity-50" style={{ backgroundColor: '#C9A84C' }}>
-            {chargement ? 'Chargement...' : 'Continuer vers le paiement →'}
+            {chargement ? t.commun.chargement : ta.continuerPaiement}
           </button>
 
           <button onClick={() => setEtape('selection')} className="w-full py-2 rounded-lg text-sm font-medium" style={{ color: '#666666', backgroundColor: '#F5F3EE' }}>
-            ← Retour
+            {ta.retour}
           </button>
         </div>
       )}
@@ -366,14 +369,14 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
       {etape === 'paiement' && clientSecret && (
         <div className="space-y-4">
           <p className="text-sm font-medium" style={{ color: '#1A2535' }}>
-            Billet{nomsSelectionnes.length > 1 ? 's' : ''} pour : <strong>{nomsSelectionnes.join(' & ')}</strong>
+            {ta.billetsPour(nomsSelectionnes.length)} <strong>{nomsSelectionnes.join(' & ')}</strong>
           </p>
 
           {/* Résumé modes participation */}
           <div className="rounded-lg p-3 text-xs space-y-1" style={{ backgroundColor: '#F8F7F4', border: '1px solid #E0E0E0' }}>
             {nomsSelectionnes.map(nom => (
               <p key={nom} style={{ color: '#666666' }}>
-                {nom} : <strong style={{ color: '#1A2535' }}>{modesParticipation[nom] === 'virtuel' ? '💻 Virtuel' : '🏛️ Sur place'}</strong>
+                {nom}{langue === 'en' ? ':' : ' :'} <strong style={{ color: '#1A2535' }}>{modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}</strong>
               </p>
             ))}
           </div>
@@ -384,14 +387,14 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
             return d && (d.allergies.length > 0 || d.autre.trim())
           }) && (
             <div className="rounded-lg p-3 text-xs space-y-2" style={{ backgroundColor: '#FFF8E1', border: '1px solid #FFE082' }}>
-              <p className="font-medium" style={{ color: '#1A2535' }}>🍽️ Allergies enregistrées :</p>
+              <p className="font-medium" style={{ color: '#1A2535' }}>{ta.allergiesEnregistrees}</p>
               {nomsSelectionnes.map(nom => {
                 const d = allergiesParPersonne[nom]
                 if (!d || (d.allergies.length === 0 && !d.autre.trim())) return null
-                const liste = [...d.allergies, d.autre.trim() ? `Autre: ${d.autre.trim()}` : ''].filter(Boolean)
+                const liste = [...d.allergies.map(a => libelleAllergie(a, langue)), d.autre.trim() ? `${ta.autre}: ${d.autre.trim()}` : ''].filter(Boolean)
                 return (
                   <p key={nom} style={{ color: '#666666' }}>
-                    <strong>{nom.split(' ')[0]} :</strong> {liste.join(', ')}
+                    <strong>{nom.split(' ')[0]}{langue === 'en' ? ':' : ' :'}</strong> {liste.join(', ')}
                   </p>
                 )
               })}
@@ -401,28 +404,28 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           {/* Détail final du prix */}
           <div className="rounded-lg p-4 space-y-2 text-sm" style={{ backgroundColor: '#F5F3EE' }}>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Sous-total ({nomsSelectionnes.length} billet{nomsSelectionnes.length > 1 ? 's' : ''})</span>
-              <span>{detailPrix.sousTotal.toFixed(2)} $</span>
+              <span>{ta.sousTotalNb(nomsSelectionnes.length)}</span>
+              <span>{argent(detailPrix.sousTotal)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TPS (5%)</span>
-              <span>{detailPrix.tps.toFixed(2)} $</span>
+              <span>{ta.tps}</span>
+              <span>{argent(detailPrix.tps)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TVQ (9.975%)</span>
-              <span>{detailPrix.tvq.toFixed(2)} $</span>
+              <span>{ta.tvq}</span>
+              <span>{argent(detailPrix.tvq)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Frais de traitement</span>
-              <span>{detailPrix.fraisStripe.toFixed(2)} $</span>
+              <span>{ta.fraisTraitement}</span>
+              <span>{argent(detailPrix.fraisStripe)}</span>
             </div>
             <div className="flex justify-between font-bold border-t pt-2" style={{ borderColor: '#C9A84C', color: '#1A2535' }}>
-              <span>Total</span>
-              <span>{detailPrix.prixTotal.toFixed(2)} $</span>
+              <span>{ta.total}</span>
+              <span>{argent(detailPrix.prixTotal)}</span>
             </div>
           </div>
 
-          <Elements stripe={stripePromise} options={{ clientSecret }}>
+          <Elements stripe={stripePromise} options={{ clientSecret, locale: langue }}>
             <FormulairePaiement evenement={evenement} compte={compte} nomsSelectionnes={nomsSelectionnes} estSansFrais={estSansFrais} prix={prix} detailPrix={detailPrix} modesParticipation={modesParticipation} />
           </Elements>
         </div>
@@ -434,15 +437,15 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto" style={{ backgroundColor: '#4CAF7D' }}>
             <span className="text-white text-3xl">✓</span>
           </div>
-          <p className="font-bold text-lg" style={{ color: '#1A2535' }}>Billet{nomsSelectionnes.length > 1 ? 's' : ''} confirmé{nomsSelectionnes.length > 1 ? 's' : ''} !</p>
+          <p className="font-bold text-lg" style={{ color: '#1A2535' }}>{ta.confirmes(nomsSelectionnes.length)}</p>
           <p className="text-sm" style={{ color: '#666666' }}>
-            Votre billet sans frais pour <strong>{nomsSelectionnes.join(' & ')}</strong> a été créé avec succès.
+            {ta.sansFraisCree} <strong>{nomsSelectionnes.join(' & ')}</strong>.
           </p>
           <button onClick={() => router.push('/evenements/mes-billets')} className="w-full py-3 rounded-lg text-white font-medium text-sm" style={{ backgroundColor: '#C9A84C' }}>
-            Voir mes billets
+            {ta.voirMesBillets}
           </button>
         </div>
       )}
     </div>
   )
-}
+}

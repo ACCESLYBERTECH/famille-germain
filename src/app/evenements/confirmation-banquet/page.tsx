@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import Stripe from 'stripe'
 import { formaterAllergies } from '@/lib/allergies'
+import { getLangue } from '@/i18n/serveur'
+import { dict, texteLangue } from '@/i18n'
+import { dateLongue, formatArgent } from '@/i18n/format'
 import { envoyerConfirmationBillet } from '@/lib/email'
 import { genererFacture } from '@/lib/facturePDF'
 
@@ -105,6 +108,12 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
     }
   }
 
+  const langue = await getLangue()
+  const t = dict(langue)
+  const tc = t.confirmation
+  const ta = t.achat
+  const argent = (n: number) => formatArgent(n, langue)
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
@@ -115,50 +124,50 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
             <span className="text-white text-3xl">✓</span>
           </div>
 
-          <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>Banquet confirmé!</h1>
-          <p className="text-sm mb-6" style={{ color: '#666666' }}>Votre place au banquet a été réservée avec succès.</p>
+          <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>{tc.banquetConfirme}</h1>
+          <p className="text-sm mb-6" style={{ color: '#666666' }}>{tc.placeReservee}</p>
 
           <div className="rounded-lg p-4 mb-4 text-left space-y-2" style={{ backgroundColor: '#F5F3EE' }}>
-            <p className="font-bold" style={{ color: '#1A2535' }}>{banquet?.nom}</p>
-            <p className="text-sm" style={{ color: '#666666' }}>{banquet?.evenement?.nom}</p>
-            <p className="text-sm" style={{ color: '#666666' }}>Pour : <strong>{billet?.nom_pci}</strong></p>
+            <p className="font-bold" style={{ color: '#1A2535' }}>{texteLangue(langue, banquet?.nom, banquet?.nom_en)}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>{texteLangue(langue, banquet?.evenement?.nom, banquet?.evenement?.nom_en)}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>{tc.pour} <strong>{billet?.nom_pci}</strong></p>
             {allergiesMeta && (
               <p className="text-xs mt-1" style={{ color: '#C9A84C' }}>
-                🍽️ Allergies : {formaterAllergies(allergiesMeta)}
+                {tc.allergies} {formaterAllergies(allergiesMeta, undefined, langue)}
               </p>
             )}
           </div>
 
           <div className="rounded-lg p-4 mb-6 text-left space-y-2 text-sm" style={{ backgroundColor: '#F5F3EE' }}>
-            <p className="font-bold mb-2" style={{ color: '#1A2535' }}>Détail du paiement</p>
+            <p className="font-bold mb-2" style={{ color: '#1A2535' }}>{tc.detailPaiement}</p>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Sous-total</span>
-              <span>{prixBase.toFixed(2)} $</span>
+              <span>{ta.sousTotal}</span>
+              <span>{argent(prixBase)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TPS (5%)</span>
-              <span>{tps.toFixed(2)} $</span>
+              <span>{ta.tps}</span>
+              <span>{argent(tps)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TVQ (9.975%)</span>
-              <span>{tvq.toFixed(2)} $</span>
+              <span>{ta.tvq}</span>
+              <span>{argent(tvq)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Frais de traitement</span>
-              <span>{fraisStripe.toFixed(2)} $</span>
+              <span>{ta.fraisTraitement}</span>
+              <span>{argent(fraisStripe)}</span>
             </div>
             <div className="flex justify-between font-bold border-t pt-2" style={{ borderColor: '#C9A84C', color: '#1A2535' }}>
-              <span>Total payé</span>
-              <span>{prixTotal.toFixed(2)} $</span>
+              <span>{ta.totalPaye}</span>
+              <span>{argent(prixTotal)}</span>
             </div>
           </div>
 
           <a href="/evenements" className="block w-full py-3 rounded-lg text-white font-medium text-sm text-center" style={{ backgroundColor: '#C9A84C' }}>
-            Retour aux événements
+            {tc.retourEvenements}
           </a>
 
         </div>
       </div>
     </div>
   )
-}
+}

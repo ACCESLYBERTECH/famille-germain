@@ -10,10 +10,11 @@ interface GabaritProps {
   titre?: string           // facultatif : un courriel peut afficher son propre titre
   banniere?: { src: string; alt: string }  // image pleine largeur sous l'en-tête (ex. affiche d'un événement)
   reponseLeader?: boolean  // vrai : on peut répondre au courriel (il part au leader) — pas de « ne pas répondre »
+  piedReponse?: string     // texte du pied remplaçant « ne pas répondre » (ex. courriel Contact : la réponse va au PCI)
   children: React.ReactNode
 }
 
-export default function Gabarit({ apercu, titre, banniere, reponseLeader = false, children }: GabaritProps) {
+export default function Gabarit({ apercu, titre, banniere, reponseLeader = false, piedReponse, children }: GabaritProps) {
   return (
     <Html lang="fr">
       <Head />
@@ -50,7 +51,9 @@ export default function Gabarit({ apercu, titre, banniere, reponseLeader = false
               <Link href={APP_URL} style={styles.piedLien}>{APP_URL.replace(/^https?:\/\//, '')}</Link>
             </Text>
             <Text style={styles.piedPetit}>
-              {reponseLeader ? (
+              {piedReponse ? (
+                <>{piedReponse}</>
+              ) : reponseLeader ? (
                 <>Pour toute question, répondez simplement à ce courriel : votre réponse ira directement à votre leader.</>
               ) : (
                 <>

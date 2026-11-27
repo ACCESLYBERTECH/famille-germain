@@ -3,6 +3,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import MesBilletsClient from './MesBilletsClient'
+import { getT } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -53,13 +54,15 @@ export default async function MesBilletsPage() {
         .neq('statut', 'rembourse')
     : { data: [] }
 
+  const t = await getT()
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-3xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>Mes billets</h1>
+        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>{t.mesBillets.titre}</h1>
         <MesBilletsClient billets={billetsFiltres} banquetsAchetes={banquetsAchetes ?? []} />
       </div>
     </div>
   )
-}
+}

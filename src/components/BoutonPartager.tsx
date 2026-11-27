@@ -1,12 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import { useT } from '@/i18n/client'
 
 // Bouton de partage d'un document.
 // - Téléphone / tablette : ouvre le menu de partage du téléphone (Messenger, texto, courriel...)
 // - Ordinateur : copie le lien dans le presse-papiers
 export default function BoutonPartager({ titre, url }: { titre: string; url: string }) {
   const [message, setMessage] = useState<string | null>(null)
+  const t = useT()
+  const td = t.documents
 
   const afficher = (texte: string) => {
     setMessage(texte)
@@ -16,7 +19,7 @@ export default function BoutonPartager({ titre, url }: { titre: string; url: str
   const copierLien = async () => {
     try {
       await navigator.clipboard.writeText(url)
-      afficher('Lien copié ✓')
+      afficher(td.lienCopie)
     } catch {
       // Ancienne méthode si le presse-papiers moderne est bloqué
       const zone = document.createElement('textarea')
@@ -27,7 +30,7 @@ export default function BoutonPartager({ titre, url }: { titre: string; url: str
       zone.select()
       const ok = document.execCommand('copy')
       document.body.removeChild(zone)
-      afficher(ok ? 'Lien copié ✓' : 'Copie impossible')
+      afficher(ok ? td.lienCopie : td.copieImpossible)
     }
   }
 
@@ -37,7 +40,7 @@ export default function BoutonPartager({ titre, url }: { titre: string; url: str
       try {
         await navigator.share({
           title: titre,
-          text: `${titre} — Yager Group – Famille Germain`,
+          text: `${titre} — ${t.commun.marque}`,
           url,
         })
       } catch (e) {
@@ -55,9 +58,9 @@ export default function BoutonPartager({ titre, url }: { titre: string; url: str
       onClick={partager}
       className="flex-1 sm:flex-none text-center px-4 py-2.5 sm:py-2 rounded-lg text-sm font-medium border bg-white transition-colors hover:bg-gray-50"
       style={{ borderColor: '#C9A84C', color: message ? '#27AE60' : '#1A2535' }}
-      aria-label={`Partager ${titre}`}
+      aria-label={td.partagerTitre(titre)}
     >
-      {message ?? '📤 Partager'}
+      {message ?? td.partager}
     </button>
   )
 }

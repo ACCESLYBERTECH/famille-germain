@@ -3,6 +3,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import FormulaireAchatBanquet from './FormulaireAchatBanquet'
+import { getT } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -61,11 +62,13 @@ export default async function AchatBanquetPage({ searchParams }: Props) {
 
   if (banquetExistant) redirect('/evenements')
 
+  const t = await getT()
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>Acheter le banquet</h1>
+        <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>{t.achat.titreBanquet}</h1>
         <FormulaireAchatBanquet
           banquet={banquet}
           billet={billet}
@@ -75,4 +78,4 @@ export default async function AchatBanquetPage({ searchParams }: Props) {
       </div>
     </div>
   )
-}
+}

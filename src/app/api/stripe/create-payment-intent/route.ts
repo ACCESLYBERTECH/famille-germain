@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { peutVoirEvenement } from '@/lib/leadership'
 import { maintenantQuebec } from '@/lib/heureQuebec'
@@ -22,10 +23,11 @@ function calculerTaxesEtFrais(prixBase: number, quantite: number) {
 }
 
 export async function POST(request: NextRequest) {
+  const te = (await getT()).erreursAchat
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ erreur: 'Non autorisé' }, { status: 401 })
+    if (!user) return NextResponse.json({ erreur: te.nonAutorise }, { status: 401 })
 
     const { evenement_id, nom_pci, quantite = 1, allergies, modes_participation } = await request.json()
 
@@ -35,7 +37,7 @@ export async function POST(request: NextRequest) {
       .eq('id', evenement_id)
       .single()
 
-    if (!evenement) return NextResponse.json({ erreur: 'Événement introuvable' }, { status: 404 })
+    if (!evenement) return NextResponse.json({ erreur: te.evenementIntrouvable }, { status: 404 })
 
     const { data: compte } = await supabase
       .from('comptes')
@@ -43,12 +45,12 @@ export async function POST(request: NextRequest) {
       .eq('id', user.id)
       .single()
 
-    if (!compte || compte.statut !== 'actif') return NextResponse.json({ erreur: 'Compte inactif' }, { status: 403 })
+    if (!compte || compte.statut !== 'actif') return NextResponse.json({ erreur: te.compteInactif }, { status: 403 })
 
     // L'événement doit être en vente, et une conférence Leadership n'est permise qu'aux leaders et aux PCI qui ont l'accès
-    if (evenement.statut !== 'actif') return NextResponse.json({ erreur: 'Cet événement n\'est pas en vente' }, { status: 403 })
+    if (evenement.statut !== 'actif') return NextResponse.json({ erreur: te.pasEnVente }, { status: 403 })
     if (!peutVoirEvenement(evenement.acces, compte)) {
-      return NextResponse.json({ erreur: 'Cette conférence Leadership est réservée aux PCI autorisés par leur leader' }, { status: 403 })
+      return NextResponse.json({ erreur: te.leadershipReserve }, { status: 403 })
     }
 
     // Sans frais : toujours calculé ici, jamais pris tel quel du navigateur (même règle que la page d'achat)
@@ -131,6 +133,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Stripe error:', error)
-    return NextResponse.json({ erreur: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ erreur: te.serveur }, { status: 500 })
   }
-}
+}

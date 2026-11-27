@@ -5,6 +5,9 @@ import Stripe from 'stripe'
 import { envoyerConfirmationBillet } from '@/lib/email'
 import { genererFacture } from '@/lib/facturePDF'
 import { formaterAllergies } from '@/lib/allergies'
+import { getLangue } from '@/i18n/serveur'
+import { dict, texteLangue } from '@/i18n'
+import { dateLongue, formatArgent } from '@/i18n/format'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -140,6 +143,12 @@ export default async function ConfirmationPage({ searchParams }: Props) {
   const sousTotalAffiche = prixBase * quantite
   const totalAffiche = prixTotalMeta || intent.amount / 100
 
+  const langue = await getLangue()
+  const t = dict(langue)
+  const tc = t.confirmation
+  const ta = t.achat
+  const argent = (n: number) => formatArgent(n, langue)
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
@@ -150,61 +159,61 @@ export default async function ConfirmationPage({ searchParams }: Props) {
             <span className="text-white text-3xl">✓</span>
           </div>
 
-          <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>Paiement confirmé!</h1>
+          <h1 className="text-2xl font-bold mb-2" style={{ color: '#1A2535' }}>{tc.paiementConfirme}</h1>
           <p className="text-sm mb-6" style={{ color: '#666666' }}>
-            {nomsListe.length > 1 ? 'Vos billets ont été créés avec succès.' : 'Votre billet a été créé avec succès.'}
+            {tc.billetsCrees(nomsListe.length)}
           </p>
 
           <div className="rounded-lg p-4 mb-4 text-left space-y-2" style={{ backgroundColor: '#F5F3EE' }}>
-            <p className="font-bold" style={{ color: '#1A2535' }}>{evenement?.nom}</p>
+            <p className="font-bold" style={{ color: '#1A2535' }}>{texteLangue(langue, evenement?.nom, evenement?.nom_en)}</p>
             <p className="text-sm" style={{ color: '#666666' }}>
-              {evenement && new Date(evenement.date_debut).toLocaleDateString('fr-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+              {evenement && dateLongue(evenement.date_debut.split('T')[0], langue)}
             </p>
             {nomsListe.map(nom => (
               <div key={nom} className="flex items-center justify-between">
-                <p className="text-sm" style={{ color: '#666666' }}>Billet pour : <strong>{nom}</strong></p>
+                <p className="text-sm" style={{ color: '#666666' }}>{tc.billetPour} <strong>{nom}</strong></p>
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: modesParticipation[nom] === 'virtuel' ? '#E3F2FD' : '#E8F5E9', color: modesParticipation[nom] === 'virtuel' ? '#2E86C1' : '#4CAF7D' }}>
-                  {modesParticipation[nom] === 'virtuel' ? '💻 Virtuel' : '🏛️ Sur place'}
+                  {modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}
                 </span>
               </div>
             ))}
             {allergiesMeta && (
               <p className="text-xs mt-1" style={{ color: '#C9A84C' }}>
-                🍽️ Allergies : {formaterAllergies(allergiesMeta)}
+                {tc.allergies} {formaterAllergies(allergiesMeta, undefined, langue)}
               </p>
             )}
           </div>
 
           <div className="rounded-lg p-4 mb-6 text-left space-y-2 text-sm" style={{ backgroundColor: '#F5F3EE' }}>
-            <p className="font-bold mb-2" style={{ color: '#1A2535' }}>Détail du paiement</p>
+            <p className="font-bold mb-2" style={{ color: '#1A2535' }}>{tc.detailPaiement}</p>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Sous-total ({quantite} billet{quantite > 1 ? 's' : ''} × {prixBase.toFixed(2)} $)</span>
-              <span>{sousTotalAffiche.toFixed(2)} $</span>
+              <span>{ta.sousTotalBillets(quantite, argent(prixBase))}</span>
+              <span>{argent(sousTotalAffiche)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TPS (5%)</span>
-              <span>{tpsMeta.toFixed(2)} $</span>
+              <span>{ta.tps}</span>
+              <span>{argent(tpsMeta)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>TVQ (9.975%)</span>
-              <span>{tvqMeta.toFixed(2)} $</span>
+              <span>{ta.tvq}</span>
+              <span>{argent(tvqMeta)}</span>
             </div>
             <div className="flex justify-between" style={{ color: '#666666' }}>
-              <span>Frais de traitement</span>
-              <span>{fraisStripeMeta.toFixed(2)} $</span>
+              <span>{ta.fraisTraitement}</span>
+              <span>{argent(fraisStripeMeta)}</span>
             </div>
             <div className="flex justify-between font-bold border-t pt-2" style={{ borderColor: '#C9A84C', color: '#1A2535' }}>
-              <span>Total payé</span>
-              <span>{totalAffiche.toFixed(2)} $</span>
+              <span>{ta.totalPaye}</span>
+              <span>{argent(totalAffiche)}</span>
             </div>
           </div>
 
           <a href="/evenements/mes-billets" className="block w-full py-3 rounded-lg text-white font-medium text-sm text-center" style={{ backgroundColor: '#C9A84C' }}>
-            Voir mes billets
+            {ta.voirMesBillets}
           </a>
 
         </div>
       </div>
     </div>
   )
-}
+}

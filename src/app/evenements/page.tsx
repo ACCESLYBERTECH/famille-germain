@@ -4,6 +4,7 @@ import Navbar from '@/components/Navbar'
 import CompteNonActif from '@/components/CompteNonActif'
 import ListeEvenements from './ListeEvenements'
 import { peutVoirEvenement } from '@/lib/leadership'
+import { getT } from '@/i18n/serveur'
 
 export default async function EvenementsPage() {
   const supabase = await createClient()
@@ -50,12 +51,14 @@ export default async function EvenementsPage() {
     .eq('compte_id', user.id)
     .neq('statut', 'rembourse')
 
+  const t = await getT()
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-5xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>
-          Événements
+          {t.evenements.titre}
         </h1>
         <ListeEvenements
           evenements={evenementsFiltres}
@@ -66,4 +69,4 @@ export default async function EvenementsPage() {
       </div>
     </div>
   )
-}
+}

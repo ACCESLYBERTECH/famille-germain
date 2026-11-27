@@ -7,6 +7,7 @@ import PromoEvenement from '@/emails/PromoEvenement'
 import RapportBanquets from '@/emails/RapportBanquets'
 import RapportBillets from '@/emails/RapportBillets'
 import ReinitialisationMotDePasse from '@/emails/ReinitialisationMotDePasse'
+import MessageContact from '@/emails/MessageContact'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 const FROM = process.env.FROM_EMAIL!
@@ -186,6 +187,28 @@ export async function envoyerReinitialisationMotDePasse(params: { email: string;
     to: params.email,
     subject: 'Réinitialisation de votre mot de passe',
     react: ReinitialisationMotDePasse({ prenom: params.prenom, lien: params.lien }),
+  })
+  if (error) throw new Error(error.message)
+}
+
+// Page Contact : le message du PCI part à l'administrateur.
+// « Répondre » dans la boîte de l'admin écrit directement au PCI (replyTo).
+export async function envoyerMessageContact(params: {
+  nomPCI: string
+  courrielPCI: string
+  numeroAmway: string | null
+  role: string
+  leader: string | null
+  langue: string
+  sujet: string
+  message: string
+}) {
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to: ADMIN,
+    replyTo: params.courrielPCI,
+    subject: `Contact – ${params.sujet} (${params.nomPCI})`,
+    react: MessageContact({ ...params, lienPCI: `${APP_URL}/admin/pci` }),
   })
   if (error) throw new Error(error.message)
 }

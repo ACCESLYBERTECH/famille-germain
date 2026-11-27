@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
+import { useT } from '@/i18n/client'
 
 interface Categorie { id: string; nom: string; ordre: number }
 interface Audio { id: string; categorie_id: string | null; titre: string; description: string | null; url: string }
@@ -8,6 +9,7 @@ interface Audio { id: string; categorie_id: string | null; titre: string; descri
 // Liste des audios par catégorie — écoute seulement (pas de bouton de téléchargement)
 export default function AudiosClient({ categories, audios }: { categories: Categorie[]; audios: Audio[] }) {
   const conteneur = useRef<HTMLDivElement>(null)
+  const t = useT().audios
 
   // Un seul audio joue à la fois
   function surLecture(e: React.SyntheticEvent<HTMLAudioElement>) {
@@ -16,13 +18,13 @@ export default function AudiosClient({ categories, audios }: { categories: Categ
 
   const sections = [
     ...categories.map(c => ({ id: c.id, nom: c.nom, audios: audios.filter(a => a.categorie_id === c.id) })),
-    { id: 'autres', nom: 'Autres audios', audios: audios.filter(a => !a.categorie_id || !categories.some(c => c.id === a.categorie_id)) },
+    { id: 'autres', nom: t.autres, audios: audios.filter(a => !a.categorie_id || !categories.some(c => c.id === a.categorie_id)) },
   ].filter(s => s.audios.length > 0)
 
   if (sections.length === 0) {
     return (
       <div className="bg-white rounded-2xl shadow p-8 text-center" style={{ color: '#666666' }}>
-        Aucun audio pour le moment. Revenez bientôt!
+        {t.aucun}
       </div>
     )
   }
