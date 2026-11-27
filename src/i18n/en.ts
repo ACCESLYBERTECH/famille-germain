@@ -296,6 +296,9 @@ export const en: Dictionnaire = {
     partagerTitre: (titre: string) => `Share ${titre}`,
     lienCopie: 'Link copied ✓',
     copieImpossible: 'Copy not possible',
+    versionFr: 'Français',
+    versionEn: 'English',
+    deuxVersions: 'Available in French and English',
   },
   audios: {
     titre: '🎧 Audios',

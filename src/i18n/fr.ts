@@ -290,6 +290,9 @@ export const fr = {
     partagerTitre: (titre: string): string => `Partager ${titre}`,
     lienCopie: 'Lien copié ✓',
     copieImpossible: 'Copie impossible',
+    versionFr: 'Français',
+    versionEn: 'English',
+    deuxVersions: 'Offert en français et en anglais',
   },
   audios: {
     titre: '🎧 Audios',

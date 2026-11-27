@@ -26,7 +26,7 @@ export default async function AdminAudiosPage() {
 
   const { data: categories } = await supabaseAdmin
     .from('audio_categories')
-    .select('id, nom, ordre')
+    .select('id, nom, nom_en, ordre')
     .order('ordre', { ascending: true })
 
   const { data: audios } = await supabaseAdmin

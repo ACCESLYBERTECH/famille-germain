@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import CompteNonActif from '@/components/CompteNonActif'
 import CarrouselAccueil from './CarrouselAccueil'
-import { getT } from '@/i18n/serveur'
+import { getT, getLangue } from '@/i18n/serveur'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -72,10 +72,14 @@ export default async function AccueilPage() {
       .gte('date_fin', new Date().toISOString())
     evenementsOuverts = new Set((evs ?? []).map(e => e.id))
   }
+  const langue = await getLangue()
   const carrouselImages = imagesVisibles.map(img => {
     const l = lireLien(img.lien)
     const lienValide = l.type !== 'evenement' || evenementsOuverts.has(l.valeur)
-    return { id: img.id, url: img.url, ordre: img.ordre, lien: lienValide ? img.lien : null, texte_bouton: lienValide ? img.texte_bouton ?? null : null }
+    // Image et texte du bouton dans la langue choisie (sinon la version française)
+    const enAnglais = langue === 'en'
+    const texteBouton = enAnglais && img.texte_bouton_en ? img.texte_bouton_en : img.texte_bouton
+    return { id: img.id, url: enAnglais && img.url_en ? img.url_en : img.url, ordre: img.ordre, lien: lienValide ? img.lien : null, texte_bouton: lienValide ? texteBouton ?? null : null }
   })
 
   const t = await getT()
@@ -93,4 +97,4 @@ export default async function AccueilPage() {
       </div>
     </div>
   )
-}
+}

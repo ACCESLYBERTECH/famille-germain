@@ -3,13 +3,16 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
+import ChampAnglais from '@/components/ChampAnglais'
 
-interface Categorie { id: string; nom: string; ordre: number }
+interface Categorie { id: string; nom: string; nom_en?: string | null; ordre: number }
 interface Audio {
   id: string
   categorie_id: string | null
   titre: string
+  titre_en?: string | null
   description: string | null
+  description_en?: string | null
   chemin: string
   taille: number | null
   ordre: number
@@ -31,12 +34,15 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
 
   // Catégories
   const [nouvelleCategorie, setNouvelleCategorie] = useState('')
-  const [categorieEdit, setCategorieEdit] = useState<{ id: string; nom: string } | null>(null)
+  const [nouvelleCategorieEn, setNouvelleCategorieEn] = useState('')
+  const [categorieEdit, setCategorieEdit] = useState<{ id: string; nom: string; nom_en: string } | null>(null)
 
   // Ajout d'un audio
   const [fichier, setFichier] = useState<File | null>(null)
   const [titre, setTitre] = useState('')
   const [description, setDescription] = useState('')
+  const [titreEn, setTitreEn] = useState('')
+  const [descriptionEn, setDescriptionEn] = useState('')
   const [categorieId, setCategorieId] = useState('')
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -52,15 +58,16 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
     const nom = nouvelleCategorie.trim()
     if (!nom) return
     const ordre = categories.length ? Math.max(...categories.map(c => c.ordre)) + 1 : 1
-    const { error } = await supabase.from('audio_categories').insert({ nom, ordre })
+    const { error } = await supabase.from('audio_categories').insert({ nom, nom_en: nouvelleCategorieEn.trim() || null, ordre })
     if (error) { alert('Erreur : ' + error.message); return }
     setNouvelleCategorie('')
+    setNouvelleCategorieEn('')
     router.refresh()
   }
 
   async function renommerCategorie() {
     if (!categorieEdit || !categorieEdit.nom.trim()) return
-    await supabase.from('audio_categories').update({ nom: categorieEdit.nom.trim() }).eq('id', categorieEdit.id)
+    await supabase.from('audio_categories').update({ nom: categorieEdit.nom.trim(), nom_en: categorieEdit.nom_en.trim() || null }).eq('id', categorieEdit.id)
     setCategorieEdit(null)
     router.refresh()
   }
@@ -115,7 +122,9 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
     const ordre = memeCategorie.length ? Math.max(...memeCategorie.map(a => a.ordre)) + 1 : 1
     const { error: erreurBD } = await supabase.from('audios').insert({
       titre: titre.trim(),
+      titre_en: titreEn.trim() || null,
       description: description.trim() || null,
+      description_en: descriptionEn.trim() || null,
       categorie_id: categorieId || null,
       chemin,
       taille: fichier.size,
@@ -133,6 +142,8 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
     setFichier(null)
     setTitre('')
     setDescription('')
+    setTitreEn('')
+    setDescriptionEn('')
     setCleFichier(k => k + 1)
     setEnvoi(false)
     router.refresh()
@@ -143,7 +154,9 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
     setOccupe(audioEdit.id)
     await supabase.from('audios').update({
       titre: audioEdit.titre.trim(),
+      titre_en: audioEdit.titre_en?.trim() || null,
       description: audioEdit.description?.trim() || null,
+      description_en: audioEdit.description_en?.trim() || null,
       categorie_id: audioEdit.categorie_id || null,
     }).eq('id', audioEdit.id)
     setOccupe(null)
@@ -207,6 +220,10 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
           </select>
         </div>
         <textarea className={inputClass} style={{ borderColor: '#E0E0E0' }} rows={2} placeholder="Description courte (facultatif)" value={description} onChange={e => setDescription(e.target.value)} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <ChampAnglais libelle="Titre en anglais" valeur={titreEn} onChange={setTitreEn} />
+          <ChampAnglais libelle="Description en anglais" valeur={descriptionEn} onChange={setDescriptionEn} />
+        </div>
         <div className="flex items-center gap-3">
           <button onClick={ajouterAudio} disabled={envoi} className="px-5 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#4CAF7D' }}>
             {envoi ? 'Téléversement en cours...' : '+ Ajouter l\'audio'}
@@ -224,16 +241,17 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
           <div key={c.id} className="flex items-center gap-2">
             {categorieEdit?.id === c.id ? (
               <>
-                <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={categorieEdit.nom} onChange={e => setCategorieEdit({ id: c.id, nom: e.target.value })} onKeyDown={e => e.key === 'Enter' && renommerCategorie()} autoFocus />
+                <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={categorieEdit.nom} onChange={e => setCategorieEdit({ ...categorieEdit, nom: e.target.value })} onKeyDown={e => e.key === 'Enter' && renommerCategorie()} autoFocus />
+                <input className={inputClass} style={{ borderColor: '#90CAF9' }} placeholder="EN (facultatif)" value={categorieEdit.nom_en} onChange={e => setCategorieEdit({ ...categorieEdit, nom_en: e.target.value })} onKeyDown={e => e.key === 'Enter' && renommerCategorie()} />
                 <button onClick={renommerCategorie} className={petitBouton} style={{ backgroundColor: '#C9A84C', color: 'white' }}>Sauver</button>
                 <button onClick={() => setCategorieEdit(null)} className={petitBouton} style={{ backgroundColor: '#F5F3EE', color: '#666666' }}>Annuler</button>
               </>
             ) : (
               <>
-                <span className="flex-1 text-sm font-medium" style={{ color: '#1A2535' }}>{c.nom} <span className="text-xs font-normal" style={{ color: '#999999' }}>({audios.filter(a => a.categorie_id === c.id).length})</span></span>
+                <span className="flex-1 text-sm font-medium" style={{ color: '#1A2535' }}>{c.nom}{c.nom_en && <span className="text-xs font-normal" style={{ color: '#1565C0' }}> · EN : {c.nom_en}</span>} <span className="text-xs font-normal" style={{ color: '#999999' }}>({audios.filter(a => a.categorie_id === c.id).length})</span></span>
                 <button onClick={() => deplacerCategorie(i, -1)} disabled={i === 0} className={petitBouton} style={{ backgroundColor: '#F5F3EE' }}>↑</button>
                 <button onClick={() => deplacerCategorie(i, 1)} disabled={i === categories.length - 1} className={petitBouton} style={{ backgroundColor: '#F5F3EE' }}>↓</button>
-                <button onClick={() => setCategorieEdit({ id: c.id, nom: c.nom })} className={petitBouton} style={{ backgroundColor: '#F5F3EE', color: '#1A2535' }}>✏️ Renommer</button>
+                <button onClick={() => setCategorieEdit({ id: c.id, nom: c.nom, nom_en: c.nom_en ?? '' })} className={petitBouton} style={{ backgroundColor: '#F5F3EE', color: '#1A2535' }}>✏️ Renommer</button>
                 <button onClick={() => effacerCategorie(c)} className={petitBouton} style={{ backgroundColor: '#FFEBEE', color: '#E57373' }}>🗑️</button>
               </>
             )}
@@ -241,6 +259,7 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
         ))}
         <div className="flex gap-2 pt-2 border-t" style={{ borderColor: '#E0E0E0' }}>
           <input className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="Nouvelle catégorie" value={nouvelleCategorie} onChange={e => setNouvelleCategorie(e.target.value)} onKeyDown={e => e.key === 'Enter' && ajouterCategorie()} />
+          <input className={inputClass} style={{ borderColor: '#90CAF9' }} placeholder="EN (facultatif)" value={nouvelleCategorieEn} onChange={e => setNouvelleCategorieEn(e.target.value)} onKeyDown={e => e.key === 'Enter' && ajouterCategorie()} />
           <button onClick={ajouterCategorie} disabled={!nouvelleCategorie.trim()} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 whitespace-nowrap" style={{ backgroundColor: '#C9A84C' }}>+ Ajouter</button>
         </div>
       </div>
@@ -261,6 +280,7 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
                     {a.titre}
                     {!a.actif && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#ECEFF1', color: '#757575' }}>⏸️ Désactivé</span>}
                   </p>
+                  {a.titre_en && <p className="text-xs" style={{ color: '#1565C0' }}>EN : {a.titre_en}</p>}
                   {a.description && <p className="text-sm" style={{ color: '#666666' }}>{a.description}</p>}
                   {a.taille ? <p className="text-xs" style={{ color: '#999999' }}>{tailleLisible(a.taille)}</p> : null}
                 </div>
@@ -288,6 +308,8 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
             </div>
             <input className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="Titre *" value={audioEdit.titre} onChange={e => setAudioEdit({ ...audioEdit, titre: e.target.value })} />
             <textarea className={inputClass} style={{ borderColor: '#E0E0E0' }} rows={3} placeholder="Description" value={audioEdit.description ?? ''} onChange={e => setAudioEdit({ ...audioEdit, description: e.target.value })} />
+            <ChampAnglais libelle="Titre en anglais" valeur={audioEdit.titre_en ?? ''} onChange={v => setAudioEdit({ ...audioEdit, titre_en: v })} />
+            <ChampAnglais libelle="Description en anglais" valeur={audioEdit.description_en ?? ''} onChange={v => setAudioEdit({ ...audioEdit, description_en: v })} multiligne lignes={3} />
             <select className={inputClass} style={{ borderColor: '#E0E0E0' }} value={audioEdit.categorie_id ?? ''} onChange={e => setAudioEdit({ ...audioEdit, categorie_id: e.target.value || null })}>
               <option value="">Sans catégorie</option>
               {categories.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
