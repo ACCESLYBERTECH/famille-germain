@@ -32,14 +32,15 @@ export default async function AdminBilletsPage() {
 
   const { data: evenements } = await supabaseAdmin
     .from('evenements')
-    .select('id, nom')
+    .select('id, nom, a_billets')
     .eq('statut', 'actif')
     .order('date_debut', { ascending: true })
 
   const { data: pcis } = await supabaseAdmin
     .from('comptes')
-    .select('id, prenom_1, nom_1, courriel')
-    .eq('role', 'pci')
+    .select('id, prenom_1, nom_1, prenom_2, nom_2, courriel, role, numero_amway, ville')
+    // Un billet peut être offert à un PCI ou à un leader
+    .in('role', ['pci', 'leader'])
     .eq('statut', 'actif')
     .order('nom_1', { ascending: true })
 
@@ -71,4 +72,4 @@ export default async function AdminBilletsPage() {
       </div>
     </div>
   )
-}
+}

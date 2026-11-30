@@ -21,6 +21,7 @@ interface Billet {
 interface Evenement {
   id: string
   nom: string
+  a_billets?: boolean | null
 }
 
 interface PCI {
@@ -28,6 +29,11 @@ interface PCI {
   prenom_1: string
   nom_1: string
   courriel: string
+  role?: string
+  numero_amway?: string | null
+  ville?: string | null
+  prenom_2?: string | null
+  nom_2?: string | null
 }
 
 interface Leader {
@@ -67,6 +73,9 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
   const [selectedEvenement, setSelectedEvenement] = useState('')
   const [envoiBillet, setEnvoiBillet] = useState(false)
   const [erreurBillet, setErreurBillet] = useState('')
+  // À qui offrir : le titulaire du compte, le co-PCI, ou les deux (billets indépendants)
+  const [pourTitulaire, setPourTitulaire] = useState(true)
+  const [pourCoPci, setPourCoPci] = useState(false)
   const [modalRapport, setModalRapport] = useState(false)
   const [rapportEvenement, setRapportEvenement] = useState('')
   const [rapportDestinataire, setRapportDestinataire] = useState('')
@@ -151,11 +160,15 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
   }
 
   const resultatsRecherche = recherchePCI.length >= 2
-    ? pcis.filter(p => `${p.prenom_1} ${p.nom_1} ${p.courriel}`.toLowerCase().includes(recherchePCI.toLowerCase())).slice(0, 6)
+    ? pcis.filter(p => {
+        const q = recherchePCI.toLowerCase().trim().replace(/^#/, '')
+        // Nom, courriel ou numéro Amway (unique : le plus sûr quand deux PCI ont le même nom)
+        return `${p.prenom_1} ${p.nom_1} ${p.prenom_2 ?? ''} ${p.nom_2 ?? ''} ${p.courriel} ${p.numero_amway ?? ''}`.toLowerCase().includes(q)
+      }).slice(0, 8)
     : []
 
   async function rembourser(billetId: string) {
-    if (!confirm('Confirmer le remboursement de ce billet? Cette action est irréversible.')) return
+    if (!confirm('Rembourser CE billet seulement (son prix, ses taxes et ses frais)? Les autres billets payés dans le même achat ne sont pas touchés. Cette action est irréversible.')) return
     setChargement(billetId)
     const res = await fetch('/api/remboursement', {
       method: 'POST',
@@ -163,47 +176,72 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       body: JSON.stringify({ billet_id: billetId }),
     })
     const data = await res.json()
-    if (!res.ok) { alert(`Erreur : ${data.error}`) } else { router.refresh() }
+    if (!res.ok) { alert(`Erreur : ${data.error}`) } else {
+      alert(`✓ Billet remboursé : ${Number(data.montant).toFixed(2).replace('.', ',')} $`)
+      router.refresh()
+    }
     setChargement(null)
+  }
+
+  // Choisir une personne dans la recherche : le titulaire est coché par défaut
+  function choisirPersonne(pci: PCI | null) {
+    setSelectedPCI(pci)
+    setRecherchePCI('')
+    setPourTitulaire(true)
+    setPourCoPci(false)
+    setErreurBillet('')
   }
 
   async function offirBillet() {
     setErreurBillet('')
     if (!selectedPCI || !selectedEvenement) { setErreurBillet('Veuillez sélectionner un PCI et un événement.'); return }
+    const aCoPci = !!(selectedPCI.prenom_2 && selectedPCI.prenom_2.trim())
+    const personnes: { prenom: string; nom: string }[] = []
+    if (pourTitulaire) personnes.push({ prenom: selectedPCI.prenom_1, nom: selectedPCI.nom_1 })
+    if (aCoPci && pourCoPci) personnes.push({ prenom: selectedPCI.prenom_2 ?? '', nom: selectedPCI.nom_2 ?? '' })
+    if (personnes.length === 0) { setErreurBillet('Cochez au moins une personne.'); return }
     setEnvoiBillet(true)
 
-    const res = await fetch('/api/billets/offrir', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ evenement_id: selectedEvenement, compte_id: selectedPCI.id, nom_pci: `${selectedPCI.prenom_1} ${selectedPCI.nom_1}` }),
-    })
-
-    if (!res.ok) {
-      const data = await res.json()
-      setErreurBillet(data.error)
-      setEnvoiBillet(false)
-      return
+    const evenement = evenements.find(e => e.id === selectedEvenement)!
+    const refus: string[] = []
+    let offerts = 0
+    // Un billet indépendant par personne (son propre code QR), chacun vérifié contre les doublons
+    for (const p of personnes) {
+      const nomComplet = `${p.prenom} ${p.nom}`.trim()
+      const res = await fetch('/api/billets/offrir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evenement_id: selectedEvenement, compte_id: selectedPCI.id, nom_pci: nomComplet }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        refus.push(data.error ?? `Erreur pour ${nomComplet}`)
+        continue
+      }
+      offerts++
+      // Courriel « Billet offert » au courriel du compte, au nom de la personne
+      await fetch('/api/emails/confirmation-billet-offert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prenom: p.prenom, nom: p.nom, email: selectedPCI.courriel, evenement: evenement.nom, evenementId: evenement.id, ville: '' }),
+      })
     }
 
-    const evenement = evenements.find(e => e.id === selectedEvenement)!
-    await fetch('/api/emails/confirmation-billet-offert', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prenom: selectedPCI.prenom_1, nom: selectedPCI.nom_1, email: selectedPCI.courriel, evenement: evenement.nom, evenementId: evenement.id, ville: '' }),
-    })
-
     setEnvoiBillet(false)
+    if (offerts > 0) router.refresh()
+    if (refus.length > 0) {
+      // On garde la fenêtre ouverte pour que l'admin lise le message
+      setErreurBillet((offerts > 0 ? `✓ ${offerts} billet offert. ` : '') + refus.join(' '))
+      return
+    }
     setModalOuvert(false)
-    setSelectedPCI(null)
-    setRecherchePCI('')
+    choisirPersonne(null)
     setSelectedEvenement('')
-    router.refresh()
   }
 
   function ouvrirModal() {
     setModalOuvert(true)
-    setSelectedPCI(null)
-    setRecherchePCI('')
+    choisirPersonne(null)
     setSelectedEvenement('')
     setErreurBillet('')
   }
@@ -381,20 +419,33 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
                 {selectedPCI ? (
                   <div className="flex items-center justify-between rounded-lg px-4 py-2.5 border" style={{ borderColor: '#C9A84C', backgroundColor: '#FFFDF5' }}>
                     <div>
-                      <p className="text-sm font-medium" style={{ color: '#1A2535' }}>{selectedPCI.prenom_1} {selectedPCI.nom_1}</p>
-                      <p className="text-xs" style={{ color: '#666666' }}>{selectedPCI.courriel}</p>
+                      <p className="text-sm font-medium" style={{ color: '#1A2535' }}>
+                        {selectedPCI.prenom_1} {selectedPCI.nom_1}
+                        {selectedPCI.role === 'leader' && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#FFF8E1', color: '#A07D1C' }}>👑 Leader</span>}
+                      </p>
+                      <p className="text-xs" style={{ color: '#666666' }}>
+                        {selectedPCI.numero_amway && <strong style={{ color: '#1A2535' }}>#{selectedPCI.numero_amway}</strong>}
+                        {selectedPCI.numero_amway && ' · '}{selectedPCI.ville && `${selectedPCI.ville} · `}{selectedPCI.courriel}
+                      </p>
                     </div>
-                    <button onClick={() => { setSelectedPCI(null); setRecherchePCI('') }} className="text-xs px-2 py-1 rounded" style={{ color: '#E57373' }}>✕ Changer</button>
+                    <button onClick={() => choisirPersonne(null)} className="text-xs px-2 py-1 rounded" style={{ color: '#E57373' }}>✕ Changer</button>
                   </div>
                 ) : (
                   <div className="relative">
-                    <input className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder="Rechercher par nom ou courriel..." value={recherchePCI} onChange={e => setRecherchePCI(e.target.value)} autoFocus />
+                    <input className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} placeholder="Rechercher un PCI ou un leader (nom, courriel ou # Amway)..." value={recherchePCI} onChange={e => setRecherchePCI(e.target.value)} autoFocus />
                     {resultatsRecherche.length > 0 && (
                       <div className="absolute z-10 w-full bg-white border rounded-lg shadow-lg mt-1" style={{ borderColor: '#E0E0E0' }}>
                         {resultatsRecherche.map(pci => (
-                          <button key={pci.id} onClick={() => { setSelectedPCI(pci); setRecherchePCI('') }} className="w-full text-left px-4 py-3 hover:bg-gray-50 border-b last:border-b-0 transition-colors" style={{ borderColor: '#F0F0F0' }}>
-                            <p className="text-sm font-medium" style={{ color: '#1A2535' }}>{pci.prenom_1} {pci.nom_1}</p>
-                            <p className="text-xs" style={{ color: '#666666' }}>{pci.courriel}</p>
+                          <button key={pci.id} onClick={() => choisirPersonne(pci)} className="w-full text-left px-4 py-3 hover:bg-gray-50 border-b last:border-b-0 transition-colors" style={{ borderColor: '#F0F0F0' }}>
+                            <p className="text-sm font-medium" style={{ color: '#1A2535' }}>
+                              {pci.prenom_1} {pci.nom_1}
+                              {pci.prenom_2 && <span className="text-xs font-normal ml-1" style={{ color: '#666666' }}>+ {pci.prenom_2} {pci.nom_2}</span>}
+                              {pci.role === 'leader' && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#FFF8E1', color: '#A07D1C' }}>👑 Leader</span>}
+                            </p>
+                            <p className="text-xs" style={{ color: '#666666' }}>
+                              {pci.numero_amway && <strong style={{ color: '#1A2535' }}>#{pci.numero_amway}</strong>}
+                              {pci.numero_amway && ' · '}{pci.ville && `${pci.ville} · `}{pci.courriel}
+                            </p>
                           </button>
                         ))}
                       </div>
@@ -407,11 +458,34 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
                   </div>
                 )}
               </div>
+              {/* Billet pour qui : le titulaire, le co-PCI, ou les deux (billets indépendants) */}
+              {selectedPCI && (
+                <div>
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>Billet pour</label>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: '#1A2535' }}>
+                      <input type="checkbox" checked={pourTitulaire} onChange={e => setPourTitulaire(e.target.checked)} className="w-4 h-4 accent-yellow-600" />
+                      {selectedPCI.prenom_1} {selectedPCI.nom_1}
+                    </label>
+                    {selectedPCI.prenom_2 && selectedPCI.prenom_2.trim() ? (
+                      <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: '#1A2535' }}>
+                        <input type="checkbox" checked={pourCoPci} onChange={e => setPourCoPci(e.target.checked)} className="w-4 h-4 accent-yellow-600" />
+                        {selectedPCI.prenom_2} {selectedPCI.nom_2} <span className="text-xs" style={{ color: '#999999' }}>(co-PCI)</span>
+                      </label>
+                    ) : (
+                      <p className="text-xs" style={{ color: '#999999' }}>Aucun co-PCI au dossier.</p>
+                    )}
+                  </div>
+                  <p className="text-xs mt-1" style={{ color: '#999999' }}>Chaque personne cochée reçoit son propre billet (code QR séparé).</p>
+                </div>
+              )}
+
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>Événement</label>
                 <select className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-yellow-400" style={{ borderColor: '#E0E0E0' }} value={selectedEvenement} onChange={e => setSelectedEvenement(e.target.value)}>
                   <option value="">Sélectionner un événement...</option>
-                  {evenements.map(ev => <option key={ev.id} value={ev.id}>{ev.nom}</option>)}
+                  {/* Seulement les événements avec billets (pas les conférences sans billet) */}
+                  {evenements.filter(ev => ev.a_billets !== false).map(ev => <option key={ev.id} value={ev.id}>{ev.nom}</option>)}
                 </select>
               </div>
               {erreurBillet && <p className="text-sm" style={{ color: '#E57373' }}>{erreurBillet}</p>}
@@ -419,7 +493,7 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
             <div className="flex justify-end gap-3 mt-6">
               <button onClick={() => setModalOuvert(false)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ color: '#666666', backgroundColor: '#F5F3EE' }}>Annuler</button>
               <button onClick={offirBillet} disabled={envoiBillet} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#4CAF7D' }}>
-                {envoiBillet ? 'Envoi...' : 'Offrir le billet'}
+                {envoiBillet ? 'Envoi...' : (pourTitulaire && pourCoPci && selectedPCI?.prenom_2 ? 'Offrir les 2 billets' : 'Offrir le billet')}
               </button>
             </div>
           </div>

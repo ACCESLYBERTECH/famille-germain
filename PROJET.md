@@ -628,7 +628,7 @@ git push
 Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configuration, abonnements Pro : faits. Testé OK : cadenas, connexion, courriel test, mot de passe oublié, achat test + confirmation + facture, courriels WHC, scanner caméra. **Stripe reste en mode TEST.** Le site n'utilise **pas** de webhooks Stripe (billets créés à la page de confirmation) → rien à changer chez Stripe.
 
 **Avant les vraies ventes (début janvier 2027) :**
-1. ⚠️ **Corriger le remboursement** (`/api/remboursement`) : aujourd'hui Stripe rembourse **tout le paiement** même si l'admin rembourse **un seul** billet d'un achat de plusieurs billets (même `stripe_payment_intent_id`) → rembourser seulement le montant de ce billet (`amount` = `prix_total` du billet) ; le courriel de remboursement doit aussi afficher ce montant avec taxes (aujourd'hui : `prix_paye`, avant taxes). Prévu avec Mario au passage en LIVE
+1. ✅ Remboursement corrigé le 30 nov. 2026 : seulement la part du billet (prix + taxes + frais) ; le dernier billet actif d'un achat reçoit le solde exact ; clé anti-double-clic ; courriel au nom de la personne du billet avec le montant remboursé
 2. Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy
 
 <details><summary>Plan d'origine (archivé)</summary>
@@ -700,4 +700,4 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 
 ---
 
-*Dernière mise à jour : 27 novembre 2026 — Session 8 (Leadership, paliers, reconnaissances, mise en ligne acceslybertech.com, scanner caméra, plateforme bilingue FR/EN, page Contact)*
+*Dernière mise à jour : 27 novembre 2026 — Session 8 (Leadership, paliers, reconnaissances, mise en ligne acceslybertech.com, scanner caméra, plateforme bilingue FR/EN, page Contact)*
