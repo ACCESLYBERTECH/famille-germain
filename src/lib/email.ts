@@ -10,7 +10,45 @@ import ReinitialisationMotDePasse from '@/emails/ReinitialisationMotDePasse'
 import MessageContact from '@/emails/MessageContact'
 import { dict, type Langue } from '@/i18n'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
+const client = new Resend(process.env.RESEND_API_KEY)
+
+// ---------------------------------------------------------------------------
+// Relance automatique quand Resend répond « trop de demandes » (erreur 429).
+// Resend accepte environ 10 demandes par seconde pour tout le compte : lors d'une
+// pointe (ex. lancement en salle), un courriel peut être refusé quelques instants.
+// On réessaie jusqu'à 4 fois (après ~1 s, 2 s, 4 s, 8 s) avant d'abandonner.
+// On ne réessaie PAS les autres erreurs, pour ne jamais envoyer un courriel en double.
+// ---------------------------------------------------------------------------
+const ATTENTES_MS = [1000, 2000, 4000, 8000]
+
+type ErreurResend = { name?: string; statusCode?: number | null } | null
+
+function tropDeDemandes(erreur: ErreurResend) {
+  return !!erreur && (erreur.name === 'rate_limit_exceeded' || erreur.statusCode === 429)
+}
+
+async function avecRelance<T extends { error: ErreurResend }>(appel: () => Promise<T>, quoi: string): Promise<T> {
+  let resultat = await appel()
+  for (const attente of ATTENTES_MS) {
+    if (!tropDeDemandes(resultat.error)) return resultat
+    await new Promise(r => setTimeout(r, attente + Math.floor(Math.random() * 500)))
+    resultat = await appel()
+  }
+  if (tropDeDemandes(resultat.error)) console.error(`Resend : limite atteinte, courriel non envoyé (${quoi})`)
+  return resultat
+}
+
+// Même utilisation que le client Resend, avec la relance en plus
+const resend = {
+  emails: {
+    send: (...args: Parameters<typeof client.emails.send>) =>
+      avecRelance(() => client.emails.send(...args), String((args[0] as { subject?: string }).subject ?? 'courriel')),
+  },
+  batch: {
+    send: (...args: Parameters<typeof client.batch.send>) =>
+      avecRelance(() => client.batch.send(...args), 'envoi groupé'),
+  },
+}
 const FROM = process.env.FROM_EMAIL!
 const ADMIN = process.env.ADMIN_EMAIL!
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL!

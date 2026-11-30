@@ -631,6 +631,13 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 1. ✅ Remboursement corrigé le 30 nov. 2026 : seulement la part du billet (prix + taxes + frais) ; le dernier billet actif d'un achat reçoit le solde exact ; clé anti-double-clic ; courriel au nom de la personne du billet avec le montant remboursé
 2. Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy
 3. **Test du remboursement en LIVE** (à faire avec Mario) : événement de test caché à **1 $** → acheter **2 billets dans le même paiement** → rembourser **un seul** (Stripe : « Partiellement remboursé ») → rembourser le 2e (Stripe : « Remboursé », total exact) → désactiver l'événement de test
+4. **Webhook Stripe** (filet de sécurité) : aujourd'hui le billet est créé quand l'acheteur ARRIVE sur la page de confirmation. S'il paie puis perd le réseau / ferme son téléphone avant, il est payé sans billet (recharger la page le crée, sans doublon). Ajouter un webhook `payment_intent.succeeded` (Billets et Banquet) qui crée les billets manquants avec la même logique anti-doublon (par `stripe_payment_intent_id` + nom)
+
+**Lancement officiel en salle (congrès, janvier 2027) — des centaines de personnes en même temps :**
+1. **Supabase → Authentication → Rate Limits** : la semaine du lancement, monter les limites **par adresse IP** (tout le monde sur le Wi-Fi de l'hôtel = une seule adresse IP). Défauts : « Sign-ups and sign-ins » (inclut `/recover` et `/user` = enregistrer le nouveau mot de passe) 30 / 5 min ; « Token verifications » (lien du courriel de mot de passe) 30 / 5 min ; « Token refreshes » (connexions + sessions) 150 / 5 min → monter à ~1000+, puis **redescendre après le lancement**
+2. Sur scène : demander d'utiliser les **données cellulaires (4G/5G)** plutôt que le Wi-Fi de l'hôtel
+3. ✅ Courriels Resend : relance automatique si Resend répond « trop de demandes » (429) — fait le 30 nov. 2026
+4. Pas d'envoi de courriels « choisissez votre mot de passe » avant le congrès (décision de Mario : les PCI ne connaissent pas encore la plateforme)
 
 <details><summary>Plan d'origine (archivé)</summary>
 
@@ -680,6 +687,9 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 - **Scanner caméra** du cellulaire pour les portiers
 - **Plateforme bilingue FR / EN** complète (5 étapes + champs anglais de l'admin) — voir la section « Plateforme bilingue »
 - **Page Contact** branchée sur Resend (le message arrive vraiment à l'admin)
+- **Courriels : relance automatique** sur l'erreur 429 de Resend (jusqu'à 4 essais : 1 s, 2 s, 4 s, 8 s) — jamais sur les autres erreurs, pour éviter les doublons (`src/lib/email.ts`)
+- **Œil 👁 pour afficher le mot de passe** (connexion, inscription, réinitialisation, portiers) — `src/components/ChampMotDePasse.tsx`
+- **Co-PCI par les leaders** (interrupteur admin `reglages.leaders_modifient_co_pci` + trace `co_pci_modifie_par/le`) ; **Offrir un billet** : leaders, co-PCI, recherche # Amway, anti-doublon, sans les conférences sans billet
 
 ---
 
