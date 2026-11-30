@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { estAdminOuDeveloppeur } from '@/lib/acces'
 import GestionPCI from './GestionPCI'
+import InterrupteurCoPci from './InterrupteurCoPci'
+import { lireReglage, REGLAGE_CO_PCI } from '@/lib/reglages'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -53,19 +55,28 @@ export default async function AdminPCIPage() {
     .in('statut', ['actif', 'inactif'])
     .order('nom_1', { ascending: true })
 
+  const coPciOuvert = await lireReglage(REGLAGE_CO_PCI)
+
+  // Noms pour la trace « Co-PCI modifié par … »
+  const tous = [...(pciEnAttente ?? []), ...(pciActifs ?? []), ...(pciInactifs ?? [])]
+  const nomsComptes: Record<string, string> = {}
+  tous.forEach((c: any) => { nomsComptes[c.id] = `${c.prenom_1 ?? ''} ${c.nom_1 ?? ''}`.trim() })
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>
       <Navbar prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} />
       <div className="max-w-6xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold mb-6" style={{ color: '#1A2535' }}>Gestion des PCI</h1>
+        <InterrupteurCoPci initial={coPciOuvert} peutChanger={compte?.role === 'admin'} />
         <GestionPCI
           pciEnAttente={pciEnAttente ?? []}
           pciActifs={pciActifs ?? []}
           pciInactifs={pciInactifs ?? []}
           leaders={leaders ?? []}
           roleUtilisateur={compte?.role ?? ''}
+          nomsComptes={nomsComptes}
         />
       </div>
     </div>
   )
-}
+}

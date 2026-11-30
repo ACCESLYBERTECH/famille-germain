@@ -59,6 +59,8 @@ interface Props {
   leaderConnecteId: string
   banquetsAchetes: BanquetAchete[]
   estAdmin?: boolean
+  // Interrupteur de l'admin : les leaders peuvent ajouter ou modifier le co-PCI
+  coPciModifiable?: boolean
   reconnaissances?: {
     evenements: EvenementReconnaissances[]
     types: TypeReconnaissance[]
@@ -73,14 +75,19 @@ interface Props {
 type TriBillets = 'nom' | 'evenement' | 'statut' | 'date'
 type TriProfils = 'nom' | 'numero_amway' | 'ville'
 
-export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderConnecteId, banquetsAchetes, estAdmin = false, reconnaissances }: Props) {
+export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderConnecteId, banquetsAchetes, estAdmin = false, coPciModifiable = false, reconnaissances }: Props) {
   const [onglet, setOnglet] = useState<'billets' | 'profils' | 'inactifs' | 'reconnaissances'>('billets')
   const [statutEdit, setStatutEdit] = useState('actif')
   const [statutChargement, setStatutChargement] = useState(false)
   const [statutSauvegarde, setStatutSauvegarde] = useState(false)
+  const [coPrenom, setCoPrenom] = useState('')
+  const [coNom, setCoNom] = useState('')
+  const [coChargement, setCoChargement] = useState(false)
+  const [coMessage, setCoMessage] = useState<{ type: 'succes' | 'erreur'; texte: string } | null>(null)
   const router = useRouter()
   const langue = useLangue()
   const tl = useT().leader
+  const tErreurs = useT().erreursLeader
   // Date et heure courtes, dans la langue choisie
   const dateHeure = (d: string) => new Date(d).toLocaleString(langue === 'en' ? 'en-CA' : 'fr-CA', { dateStyle: 'short', timeStyle: 'short' })
   // Libellé du filtre Groupe (Tous / Sans groupe traduits)
@@ -444,6 +451,40 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     setStatutEdit(pci.statut)
     setStatutSauvegarde(false)
     setLeadershipErreur(null)
+    // Co-PCI déjà au dossier : affiché tel quel, le leader peut le corriger ou ne pas y toucher
+    setCoPrenom(pci.prenom_2 ?? '')
+    setCoNom(pci.nom_2 ?? '')
+    setCoMessage(null)
+  }
+
+  async function sauvegarderCoPci() {
+    if (!profilOuvert) return
+    const prenom = coPrenom.trim()
+    const nom = coNom.trim()
+    if ((prenom && !nom) || (!prenom && nom)) {
+      setCoMessage({ type: 'erreur', texte: tErreurs.coPciIncomplet })
+      return
+    }
+    // Retrait : on demande de confirmer
+    if (!prenom && !nom && profilOuvert.prenom_2) {
+      if (!confirm(tl.confirmerRetraitCoPci(`${profilOuvert.prenom_2} ${profilOuvert.nom_2 ?? ''}`.trim()))) return
+    }
+    setCoChargement(true)
+    setCoMessage(null)
+    const res = await fetch('/api/leader/co-pci', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: profilOuvert.id, prenom_2: prenom, nom_2: nom }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setCoChargement(false)
+    if (!res.ok) {
+      setCoMessage({ type: 'erreur', texte: data.error ?? tl.erreurSauvegarde })
+      return
+    }
+    setProfilOuvert({ ...profilOuvert, prenom_2: data.prenom_2, nom_2: data.nom_2 })
+    setCoMessage({ type: 'succes', texte: data.prenom_2 ? tl.coPciSauve : tl.coPciRetire })
+    router.refresh()
   }
 
   async function sauvegarderStatut() {
@@ -824,8 +865,8 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
 
       {/* Modal profil PCI */}
       {profilOuvert && (
-        <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4">
+        <div className="fixed inset-0 flex items-center justify-center z-50 p-2" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto overscroll-contain">
             <div className="flex justify-between items-start mb-4">
               <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>{tl.profilPci}</h2>
               <button onClick={() => setProfilOuvert(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
@@ -833,8 +874,32 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
             <div className="space-y-3">
               <div className="rounded-lg p-4 space-y-2" style={{ backgroundColor: '#F5F3EE' }}>
                 <p className="font-semibold text-lg" style={{ color: '#1A2535' }}>{profilOuvert.prenom_1} {profilOuvert.nom_1}</p>
-                {profilOuvert.prenom_2 && <p className="text-sm" style={{ color: '#666666' }}>{tl.coPci}{tl.dp}{profilOuvert.prenom_2} {profilOuvert.nom_2}</p>}
+                {profilOuvert.prenom_2
+                  ? <p className="text-sm" style={{ color: '#666666' }}>{tl.coPci}{tl.dp}{profilOuvert.prenom_2} {profilOuvert.nom_2}</p>
+                  : coPciModifiable && <p className="text-sm" style={{ color: '#999999' }}>{tl.coPciAucun}</p>}
               </div>
+              {/* Co-PCI : seulement quand l'admin a ouvert l'interrupteur */}
+              {coPciModifiable && (
+                <div className="rounded-lg p-4 space-y-2" style={{ backgroundColor: '#F3F8FD', border: '1px solid #D6E6F2' }}>
+                  <p className="text-sm font-semibold" style={{ color: '#1565C0' }}>👥 {tl.coPciTitre}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400 bg-white" style={{ borderColor: '#E0E0E0' }}
+                      placeholder={tl.coPciPrenom} maxLength={80} value={coPrenom} onChange={e => { setCoPrenom(e.target.value); setCoMessage(null) }} />
+                    <input className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-yellow-400 bg-white" style={{ borderColor: '#E0E0E0' }}
+                      placeholder={tl.coPciNom} maxLength={80} value={coNom} onChange={e => { setCoNom(e.target.value); setCoMessage(null) }} />
+                  </div>
+                  {(() => {
+                    const change = coPrenom.trim() !== (profilOuvert.prenom_2 ?? '') || coNom.trim() !== (profilOuvert.nom_2 ?? '')
+                    return change && (
+                      <button onClick={sauvegarderCoPci} disabled={coChargement} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#2E86C1' }}>
+                        {coChargement ? tl.enregistrement : tl.coPciSauver}
+                      </button>
+                    )
+                  })()}
+                  {coMessage && <p className="text-sm" style={{ color: coMessage.type === 'succes' ? '#4CAF7D' : '#E57373' }}>{coMessage.texte}</p>}
+                  <p className="text-xs" style={{ color: '#666666' }}>{profilOuvert.prenom_2 ? tl.coPciViderAide : tl.coPciAide}</p>
+                </div>
+              )}
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span style={{ color: '#666666' }}>{tl.courriel}</span>
@@ -933,4 +998,4 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       )}
     </div>
   )
-}
+}

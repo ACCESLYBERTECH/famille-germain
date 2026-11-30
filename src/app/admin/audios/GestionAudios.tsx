@@ -301,7 +301,7 @@ export default function GestionAudios({ categories, audios }: { categories: Cate
       {/* Fenêtre de modification */}
       {audioEdit && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 space-y-3">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 space-y-3 max-h-[92vh] overflow-y-auto overscroll-contain">
             <div className="flex justify-between items-center">
               <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>Modifier l&apos;audio</h2>
               <button onClick={() => setAudioEdit(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>

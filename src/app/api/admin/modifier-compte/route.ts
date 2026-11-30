@@ -44,13 +44,15 @@ export async function POST(request: Request) {
 
     // Le statut ne change que si le compte est déjà actif ou inactif
     // (une demande en attente passe par Approuver / Refuser)
-    const { data: compteCible } = await supabaseAdmin.from('comptes').select('statut, courriel').eq('id', id).single()
+    const { data: compteCible } = await supabaseAdmin.from('comptes').select('statut, courriel, prenom_2, nom_2').eq('id', id).single()
 
     // Si le courriel change, changer aussi le courriel de connexion (sinon la personne ne peut plus se connecter avec le nouveau)
     if (compteCible && normaliserCourriel(compteCible.courriel) !== courrielNormalise) {
       const { error: erreurAuth } = await supabaseAdmin.auth.admin.updateUserById(id, { email: courrielNormalise, email_confirm: true })
       if (erreurAuth) return NextResponse.json({ error: messageErreurCompte(erreurAuth.message) }, { status: 400 })
     }
+    // Trace : le co-PCI a changé → on note qui et quand (comme pour les leaders)
+    const coPciChange = !!compteCible && ((compteCible.prenom_2 ?? '') !== (prenom_2 || '') || (compteCible.nom_2 ?? '') !== (nom_2 || ''))
     const statutModifiable = ['actif', 'inactif'].includes(compteCible?.statut ?? '') && (statut === 'actif' || statut === 'inactif')
 
     const { error } = await supabaseAdmin
@@ -72,6 +74,7 @@ export async function POST(request: Request) {
         ...(acces_leadership !== undefined ? { acces_leadership: acces_leadership === true } : {}),
         // Statut modifiable seulement entre actif et inactif (l'historique des billets n'est pas touché)
         ...(statutModifiable ? { statut } : {}),
+        ...(coPciChange ? { co_pci_modifie_par: user.id, co_pci_modifie_le: new Date().toISOString() } : {}),
       })
       .eq('id', id)
 
@@ -81,4 +84,4 @@ export async function POST(request: Request) {
     console.error('Erreur modifier compte:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}

@@ -13,6 +13,7 @@ interface Props {
   pciInactifs: Compte[]
   leaders: { id: string; prenom_1: string; nom_1: string; statut?: string }[]
   roleUtilisateur?: string
+  nomsComptes?: Record<string, string>
 }
 
 const PROVINCES_CANADA = ['Québec', 'Ontario', 'Colombie-Britannique', 'Alberta', 'Manitoba', 'Saskatchewan', 'Nouvelle-Écosse', 'Nouveau-Brunswick', 'Terre-Neuve-et-Labrador', 'Île-du-Prince-Édouard']
@@ -28,7 +29,11 @@ const formVide = {
   groupe: '', mot_de_passe: '',
 }
 
-export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leaders, roleUtilisateur }: Props) {
+export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leaders, roleUtilisateur, nomsComptes = {} }: Props) {
+  // « Co-PCI modifié par X le … » (trace des modifications par les leaders ou l'admin)
+  const traceCoPci = (pci: any) => pci.co_pci_modifie_le
+    ? `Co-PCI modifié par ${nomsComptes[pci.co_pci_modifie_par] ?? 'un compte retiré'} le ${new Date(pci.co_pci_modifie_le).toLocaleDateString('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short', year: 'numeric' })}`
+    : null
   // Le développeur ne peut pas donner les rôles Admin ou Développeur
   const rolesProtegesBloques = roleUtilisateur === 'developpeur'
   const [onglet, setOnglet] = useState<'attente' | 'actifs' | 'inactifs'>('attente')
@@ -342,6 +347,7 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
                           {pci.prenom_1} {pci.nom_1}
                           {pci.prenom_2 && <span className="text-sm font-normal ml-2" style={{ color: '#666666' }}>+ {pci.prenom_2} {pci.nom_2}</span>}
                         </p>
+                        {traceCoPci(pci) && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E3F2FD', color: '#1565C0' }} title={traceCoPci(pci) ?? ''}>👥 {traceCoPci(pci)}</span>}
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: bg, color }}>{label}</span>
                         {pci.statut === 'inactif' && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#ECEFF1', color: '#757575' }}>⏸️ Inactif</span>}
                         {!pci.leader_id && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#FFF3E0', color: '#E57373' }}>⚠️ Sans leader</span>}
@@ -547,6 +553,9 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
                   <label className={labelClass} style={{ color: '#666666' }}>Nom co-PCI</label>
                   <input className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.nom_2} onChange={e => update('nom_2', e.target.value)} />
                 </div>
+                {modalModif && traceCoPci(modalModif) && (
+                  <p className="sm:col-span-2 text-xs" style={{ color: '#1565C0' }}>👥 {traceCoPci(modalModif)}</p>
+                )}
               </div>
 
               <p className="text-xs font-bold uppercase tracking-wide pt-2" style={{ color: '#C9A84C' }}>Contact</p>
@@ -719,4 +728,4 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
       )}
     </div>
   )
-}
+}

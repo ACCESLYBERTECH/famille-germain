@@ -373,7 +373,7 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       {/* Modal offrir un billet */}
       {modalOuvert && (
         <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4">
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto overscroll-contain">
             <h2 className="text-lg font-bold mb-4" style={{ color: '#1A2535' }}>Offrir un billet</h2>
             <div className="space-y-4">
               <div>
@@ -429,7 +429,7 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       {/* Modal rapport Excel */}
       {modalRapport && (
         <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4">
+          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto overscroll-contain">
             <h2 className="text-lg font-bold mb-4" style={{ color: '#1A2535' }}>Rapport Excel par email</h2>
             {rapportEnvoye ? (
               <div className="text-center py-6">
@@ -465,4 +465,4 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       )}
     </div>
   )
-}
+}

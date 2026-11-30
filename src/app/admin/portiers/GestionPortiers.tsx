@@ -162,7 +162,7 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
       {/* Modal créer portier */}
       {modalOuvert && (
         <div className="fixed inset-0 flex items-center justify-center z-50 p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto overscroll-contain">
             <div className="px-6 pt-6 pb-4 border-b flex justify-between items-center" style={{ borderColor: '#E0E0E0' }}>
               <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>Nouveau portier</h2>
               <button onClick={() => setModalOuvert(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
@@ -214,7 +214,7 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
       {/* Modal modifier portier */}
       {modalModif && (
         <div className="fixed inset-0 flex items-center justify-center z-50 p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto overscroll-contain">
             <div className="px-6 pt-6 pb-4 border-b flex justify-between items-center" style={{ borderColor: '#E0E0E0' }}>
               <h2 className="text-lg font-bold" style={{ color: '#1A2535' }}>Modifier le portier</h2>
               <button onClick={() => setModalModif(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
@@ -275,4 +275,4 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
       )}
     </div>
   )
-}
+}

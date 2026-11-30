@@ -8,6 +8,7 @@ import PlatinesEtPlus from './PlatinesEtPlus'
 import { ordonnerLeaders } from '@/lib/reconnaissances'
 import { entreesDesLeadersDuHaut } from '@/lib/reconnaissancesServeur'
 import { getT } from '@/i18n/serveur'
+import { lireReglage, REGLAGE_CO_PCI } from '@/lib/reglages'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,6 +31,9 @@ export default async function PlatinesEtPlusPage() {
   if (compte?.role === 'developpeur') return <NonAccessibleDeveloppeur prenom={compte.prenom_1 ?? ''} titre="Platines et plus" />
   if (compte?.role !== 'leader' && compte?.role !== 'admin') redirect('/')
   if (compte?.role === 'leader' && compte?.statut !== 'actif') return <CompteNonActif prenom={compte?.prenom_1 ?? ''} role={compte?.role ?? ''} statut={compte?.statut} />
+
+  // Interrupteur de l'admin : les leaders peuvent ajouter ou modifier le co-PCI (l'admin peut toujours)
+  const coPciModifiable = compte?.role === 'admin' || await lireReglage(REGLAGE_CO_PCI)
 
   const { data: groupeIds } = await supabaseAdmin
     .rpc('get_groupe_ids', { leader_uuid: user.id })
@@ -114,6 +118,7 @@ export default async function PlatinesEtPlusPage() {
           leaderConnecteId={user.id}
           banquetsAchetes={banquetsAchetes ?? []}
           estAdmin={compte?.role === 'admin'}
+          coPciModifiable={coPciModifiable}
           reconnaissances={{
             evenements: (evenementsReco ?? []) as any,
             types: typesReco ?? [],
@@ -127,4 +132,4 @@ export default async function PlatinesEtPlusPage() {
       </div>
     </div>
   )
-}
+}
