@@ -630,6 +630,7 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 **Avant les vraies ventes (début janvier 2027) :**
 1. ✅ Remboursement corrigé le 30 nov. 2026 : seulement la part du billet (prix + taxes + frais) ; le dernier billet actif d'un achat reçoit le solde exact ; clé anti-double-clic ; courriel au nom de la personne du billet avec le montant remboursé
 2. Stripe en mode réel (clés live sur les deux comptes, Billets et Banquet) dans Vercel, puis Redeploy
+3. **Test du remboursement en LIVE** (à faire avec Mario) : événement de test caché à **1 $** → acheter **2 billets dans le même paiement** → rembourser **un seul** (Stripe : « Partiellement remboursé ») → rembourser le 2e (Stripe : « Remboursé », total exact) → désactiver l'événement de test
 
 <details><summary>Plan d'origine (archivé)</summary>
 
