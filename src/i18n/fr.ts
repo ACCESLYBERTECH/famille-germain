@@ -3,6 +3,8 @@
 
 export const fr = {
   commun: {
+    afficherMotDePasse: 'Afficher le mot de passe',
+    masquerMotDePasse: 'Masquer le mot de passe',
     marque: 'Yager Group – Famille Germain',
     famille: 'La Famille Germain',
     membreYager: 'Membre du Yager Group',

@@ -1,5 +1,6 @@
 'use client'
 
+import ChampMotDePasse from '@/components/ChampMotDePasse'
 import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
@@ -77,11 +78,11 @@ export default function ReinitialiserMotDePassePage() {
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>{tm.nouveau}</label>
-            <input type="password" value={motDePasse} onChange={e => setMotDePasse(e.target.value)} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
+            <ChampMotDePasse value={motDePasse} onChange={e => setMotDePasse(e.target.value)} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: '#1A2535' }}>{tm.confirmer}</label>
-            <input type="password" value={confirmation} onChange={e => setConfirmation(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleReinitialiser()} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
+            <ChampMotDePasse value={confirmation} onChange={e => setConfirmation(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleReinitialiser()} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
           </div>
 
           {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
@@ -93,4 +94,4 @@ export default function ReinitialiserMotDePassePage() {
       </div>
     </div>
   )
-}
+}

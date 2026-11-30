@@ -6,6 +6,8 @@ import type { Dictionnaire } from './fr'
 
 export const en: Dictionnaire = {
   commun: {
+    afficherMotDePasse: 'Show password',
+    masquerMotDePasse: 'Hide password',
     marque: 'Yager Group – Germain Family',
     famille: 'The Germain Family',
     membreYager: 'Member of the Yager Group',

@@ -1,5 +1,6 @@
 'use client'
 
+import ChampMotDePasse from '@/components/ChampMotDePasse'
 import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useT } from '@/i18n/client'
@@ -86,7 +87,7 @@ export default function ConnexionPage() {
                 <label className="block text-sm font-medium" style={{ color: '#1A2535' }}>{t.connexion.motDePasse}</label>
                 <a href="/mot-de-passe-oublie" className="text-xs hover:underline" style={{ color: '#2E86C1' }}>{t.connexion.oublie}</a>
               </div>
-              <input type="password" autoComplete="current-password" value={motDePasse} onChange={e => setMotDePasse(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleConnexion()} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
+              <ChampMotDePasse autoComplete="current-password" value={motDePasse} onChange={e => setMotDePasse(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleConnexion()} className="w-full border rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2" style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" />
             </div>
 
             {erreur && <p className="text-sm text-center" style={{ color: '#E57373' }}>{erreur}</p>}
@@ -105,4 +106,4 @@ export default function ConnexionPage() {
       </div>
     </div>
   )
-}
+}

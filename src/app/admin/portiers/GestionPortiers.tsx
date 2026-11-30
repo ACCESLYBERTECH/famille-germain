@@ -1,5 +1,6 @@
 'use client'
 
+import ChampMotDePasse from '@/components/ChampMotDePasse'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -180,7 +181,7 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1" style={{ color: '#1A2535' }}>Mot de passe * (min. 8 caractères)</label>
-                <input type="password" className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" value={formCreer.mot_de_passe} onChange={e => setFormCreer(f => ({ ...f, mot_de_passe: e.target.value }))} />
+                <ChampMotDePasse className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" value={formCreer.mot_de_passe} onChange={e => setFormCreer(f => ({ ...f, mot_de_passe: e.target.value }))} />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1" style={{ color: '#1A2535' }}>Événement assigné</label>
@@ -259,7 +260,7 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
               )}
               <div>
                 <label className="block text-xs font-medium mb-1" style={{ color: '#1A2535' }}>Nouveau mot de passe (laisser vide pour ne pas changer)</label>
-                <input type="password" className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" value={formModif.mot_de_passe} onChange={e => setFormModif(f => ({ ...f, mot_de_passe: e.target.value }))} />
+                <ChampMotDePasse className={inputClass} style={{ borderColor: '#E0E0E0' }} placeholder="••••••••" value={formModif.mot_de_passe} onChange={e => setFormModif(f => ({ ...f, mot_de_passe: e.target.value }))} />
               </div>
               {erreur && <p className="text-sm" style={{ color: '#E57373' }}>{erreur}</p>}
             </div>
@@ -275,4 +276,4 @@ export default function GestionPortiers({ portiers, evenements }: Props) {
       )}
     </div>
   )
-}
+}

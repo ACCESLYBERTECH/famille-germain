@@ -1,5 +1,6 @@
 'use client'
 
+import ChampMotDePasse from '@/components/ChampMotDePasse'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLangue, useT } from '@/i18n/client'
@@ -218,7 +219,7 @@ export default function InscriptionPage() {
               </div>
               <div>
                 <label className={labelClass} style={{ color: '#1A2535' }}>{ti.motDePasse}</label>
-                <input type="password" className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.mot_de_passe} onChange={e => update('mot_de_passe', e.target.value)} />
+                <ChampMotDePasse className={inputClass} style={{ borderColor: '#E0E0E0' }} value={form.mot_de_passe} onChange={e => update('mot_de_passe', e.target.value)} />
               </div>
               <div>
                 <label className={labelClass} style={{ color: '#1A2535' }}>{ti.telephone} *</label>
@@ -406,4 +407,4 @@ export default function InscriptionPage() {
 
     </div>
   )
-}
+}
