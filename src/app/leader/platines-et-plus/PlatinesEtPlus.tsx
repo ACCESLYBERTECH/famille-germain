@@ -168,12 +168,51 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     return l ? `${l.prenom_1} ${l.nom_1}` : null
   }
 
-  const idsPCIFiltresParLeader = useMemo(() => {
+  // Toute l'équipe du leader choisi dans le filtre : ses PCI directs, puis ceux de ses leaders
+  // en dessous, et ainsi de suite jusqu'en bas de l'arbre (ex. David → Normand → Mario → ses PCI)
+  const equipeDuLeader = useMemo(() => {
     if (!filtreLeader) return null
-    const idsMembres = new Set(pcis.filter(p => p.leader_id === filtreLeader).map(p => p.id))
-    idsMembres.add(filtreLeader)
-    return idsMembres
+    const enfants = new Map<string, string[]>()
+    for (const p of pcis) {
+      if (!p.leader_id) continue
+      if (!enfants.has(p.leader_id)) enfants.set(p.leader_id, [])
+      enfants.get(p.leader_id)!.push(p.id)
+    }
+    const equipe = new Set<string>()
+    const aVisiter = [filtreLeader]
+    while (aVisiter.length > 0) {
+      const id = aVisiter.shift()!
+      for (const enfant of enfants.get(id) ?? []) {
+        if (!equipe.has(enfant) && enfant !== filtreLeader) { equipe.add(enfant); aVisiter.push(enfant) }
+      }
+    }
+    return equipe
   }, [pcis, filtreLeader])
+
+  // Liste des leaders en arbre (chacun sous son leader) pour le menu déroulant
+  const leadersEnArbre = useMemo(() => {
+    const ids = new Set(leadersGroupe.map(l => l.id))
+    const parentDe = new Map(pcis.map(p => [p.id, p.leader_id]))
+    const nom = (l: { prenom_1: string; nom_1: string }) => `${l.prenom_1} ${l.nom_1}`
+    const tries = [...leadersGroupe].sort((a, b) => nom(a).localeCompare(nom(b), 'fr-CA'))
+    const resultat: { id: string; libelle: string }[] = []
+    const vus = new Set<string>()
+    const ajouter = (l: { id: string; prenom_1: string; nom_1: string }, niveau: number) => {
+      if (vus.has(l.id)) return
+      vus.add(l.id)
+      resultat.push({ id: l.id, libelle: `${'\u00A0\u00A0\u00A0'.repeat(niveau)}${niveau > 0 ? '↳ ' : ''}${nom(l)}` })
+      tries.filter(e => parentDe.get(e.id) === l.id).forEach(e => ajouter(e, niveau + 1))
+    }
+    tries.filter(l => !ids.has(parentDe.get(l.id) ?? '')).forEach(l => ajouter(l, 0))
+    tries.forEach(l => ajouter(l, 0))   // sécurité : aucun leader oublié
+    return resultat
+  }, [leadersGroupe, pcis])
+
+  // Billets : le leader choisi + toute son équipe
+  const idsPCIFiltresParLeader = useMemo(() => {
+    if (!equipeDuLeader) return null
+    return new Set([...equipeDuLeader, filtreLeader])
+  }, [equipeDuLeader, filtreLeader])
 
   const idsPCIFiltresParGroupe = useMemo(() => {
     if (!filtreGroupe) return null
@@ -213,7 +252,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
         `${p.prenom_1} ${p.nom_1}`.toLowerCase().includes(recherche.toLowerCase()) ||
         p.courriel.toLowerCase().includes(recherche.toLowerCase()) ||
         p.numero_amway.toLowerCase().includes(recherche.toLowerCase())
-      const matchLeader = filtreLeader === '' ? true : p.leader_id === filtreLeader
+      const matchLeader = !equipeDuLeader ? true : equipeDuLeader.has(p.id)
       const matchGroupe = correspondGroupe(p.groupe, filtreGroupe, p.leader_id)
       return matchRecherche && matchLeader && matchGroupe
     })
@@ -226,7 +265,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     })
 
     return result
-  }, [pcisActifs, pcisInactifs, onglet, recherche, filtreLeader, filtreGroupe, triProfils])
+  }, [pcisActifs, pcisInactifs, onglet, recherche, equipeDuLeader, filtreGroupe, triProfils])
 
   async function sauvegarderGroupe() {
     if (!profilOuvert) return
@@ -630,11 +669,11 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
             {leadersGroupe.length > 0 && (
               <select className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" style={{ borderColor: '#E0E0E0' }} value={filtreLeader} onChange={e => { setFiltreLeader(e.target.value); setFiltreGroupe('') }}>
                 <option value="">{tl.tousLeaders}</option>
-                {leadersGroupe.map(l => <option key={l.id} value={l.id}>{l.prenom_1} {l.nom_1}</option>)}
+                {leadersEnArbre.map(l => <option key={l.id} value={l.id}>{l.libelle}</option>)}
               </select>
             )}
 
-            <FiltreGroupe className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" valeur={filtreGroupe} onChange={setFiltreGroupe} elements={elementsGroupes} filtreLeader={filtreLeader} nomLeader={nomLeader} moiId={estAdmin ? undefined : leaderConnecteId} traduire />
+            <FiltreGroupe className="border rounded-lg px-3 py-1.5 text-sm outline-none max-w-full" valeur={filtreGroupe} onChange={setFiltreGroupe} elements={equipeDuLeader ? pcis.filter(p => equipeDuLeader.has(p.id)).map(p => ({ groupe: p.groupe, leader_id: p.leader_id })) : elementsGroupes} nomLeader={nomLeader} moiId={estAdmin ? undefined : leaderConnecteId} traduire />
 
             {onglet === 'billets' && (
               <div className="flex gap-1 ml-auto flex-wrap">
