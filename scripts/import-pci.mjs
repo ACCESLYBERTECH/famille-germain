@@ -16,6 +16,9 @@
 // - Toujours AVEC consentement aux communications (courriels Marketing)
 // - Aucun courriel envoyé : chacun utilise « Mot de passe oublié »
 // - Un courriel ou un numéro déjà dans le site → sauté et signalé (rien n'est écrasé)
+// - Leader : relié dès l'import avec « No PCI de son leader », sinon par le nom de « Leader (fichier) »
+//   (sans accents ni majuscules, titulaire ou co-PCI d'un compte leader du site). Leader introuvable → sauté.
+//   Ex. : node scripts/import-pci.mjs "D:\MONTAGE\SITEWEB-GERMAIN-YAGER\Verification-Import-PCI-1.xlsx" --essai
 // ============================================================
 import fs from 'node:fs'
 import path from 'node:path'
@@ -50,7 +53,9 @@ const COLONNES = {
   numero: 'No PCI', prenom_1: 'Prénom', nom_1: 'Nom', prenom_2: 'Prénom co-PCI', nom_2: 'Nom co-PCI',
   adresse: 'Adresse', ville: 'Ville', province: 'Province', code_postal: 'Code postal', pays: 'Pays',
   courriel: 'Courriel', telephone: 'Téléphone', date_inscription_amway: 'Inscription Amway', role: 'Rôle',
-  leader: 'No PCI de son leader (à remplir plus tard)',
+  leader: 'No PCI de son leader',
+  leaderAncien: 'No PCI de son leader (à remplir plus tard)',
+  leaderNom: 'Leader (fichier)',
 }
 const wb = XLSX.readFile(fichier, { cellDates: true })
 const feuille = wb.Sheets['Prêt à importer']
@@ -76,16 +81,35 @@ const lignes = brutes.map((r, i) => ({
   telephone: texte(r[COLONNES.telephone]),
   date_inscription_amway: dateISO(r[COLONNES.date_inscription_amway]),
   role: (texte(r[COLONNES.role]) ?? 'pci').toLowerCase() === 'leader' ? 'leader' : 'pci',
-  leader: numero(r[COLONNES.leader]),
+  leader: numero(r[COLONNES.leader] ?? r[COLONNES.leaderAncien]),
+  leaderNom: texte(r[COLONNES.leaderNom]),
 })).filter(l => l.numero || l.courriel)
 
 console.log(`\n📄 ${lignes.length} ligne(s) lue(s) dans « Prêt à importer »  —  ${ESSAI ? '🧪 MODE ESSAI (rien ne sera créé)' : '🚀 IMPORT RÉEL'}\n`)
 
 // Comptes déjà dans le site
-const { data: existants, error: errExistants } = await supabase.from('comptes').select('id, courriel, numero_amway, prenom_1, nom_1, leader_id')
+const { data: existants, error: errExistants } = await supabase.from('comptes').select('id, courriel, numero_amway, prenom_1, nom_1, prenom_2, nom_2, role, leader_id')
 if (errExistants) { console.error('❌ Lecture des comptes :', errExistants.message); process.exit(1) }
 const parCourriel = new Map(existants.map(c => [String(c.courriel ?? '').toLowerCase(), c]))
 const parNumero = new Map(existants.filter(c => c.numero_amway).map(c => [String(c.numero_amway).replace(/[\s-]/g, '').toUpperCase(), c]))
+
+// Trouver le leader d'une ligne : par son numéro, sinon par son nom (titulaire ou co-PCI d'un compte leader)
+const sansAccents = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+function trouverLeader(l) {
+  if (l.leader) {
+    const c = parNumero.get(l.leader)
+    if (!c) return { erreur: `leader #${l.leader} introuvable dans le site` }
+    if (c.role !== 'leader') return { erreur: `#${l.leader} (${c.prenom_1} ${c.nom_1}) n'est pas un leader dans le site` }
+    return { compte: c }
+  }
+  if (!l.leaderNom) return { compte: null }
+  const cle = sansAccents(l.leaderNom)
+  const trouves = existants.filter(c => c.role === 'leader' &&
+    (sansAccents(`${c.prenom_1} ${c.nom_1}`) === cle || (c.prenom_2 && sansAccents(`${c.prenom_2} ${c.nom_2}`) === cle)))
+  if (trouves.length === 1) return { compte: trouves[0] }
+  if (trouves.length > 1) return { erreur: `plusieurs leaders s'appellent « ${l.leaderNom} »` }
+  return { erreur: `leader « ${l.leaderNom} » introuvable dans le site` }
+}
 
 // ---------- Mode « leaders seulement » : remplir leader_id ----------
 if (LEADERS_SEULEMENT) {
@@ -123,6 +147,10 @@ for (const l of lignes) {
   vusFichier.add(l.courriel); vusFichier.add(l.numero)
   if (raison) { sautes.push({ ...l, nom, raison }); continue }
 
+  const resLeader = trouverLeader(l)
+  if (resLeader.erreur) { sautes.push({ ...l, nom, raison: resLeader.erreur }); continue }
+  l.leaderTrouve = resLeader.compte
+
   if (ESSAI) { crees.push({ ...l, nom }); continue }
 
   const { data: auth, error: errAuth } = await supabase.auth.admin.createUser({
@@ -137,7 +165,7 @@ for (const l of lignes) {
     courriel: l.courriel, telephone: l.telephone,
     adresse: l.adresse, ville: l.ville, province: l.province, code_postal: l.code_postal, pays: l.pays,
     numero_amway: l.numero, date_inscription_amway: l.date_inscription_amway,
-    role: l.role, leader_id: null, statut: 'actif',
+    role: l.role, leader_id: l.leaderTrouve?.id ?? null, statut: 'actif',
     consentement_communications: true, // toutes les importations : AVEC consentement (décision de Mario)
   })
   if (errCompte) {
@@ -150,7 +178,7 @@ for (const l of lignes) {
 }
 
 console.log(`${ESSAI ? '🧪 Seraient créés' : '✅ Créés'} (${crees.length}) :`)
-for (const c of crees) console.log(`   • ${c.nom}${c.prenom_2 ? ` & ${c.prenom_2} ${c.nom_2 ?? ''}` : ''}  #${c.numero}  ${c.courriel}  [${c.role}, consentement ✓]`)
+for (const c of crees) console.log(`   • ${c.nom}${c.prenom_2 ? ` & ${c.prenom_2} ${c.nom_2 ?? ''}` : ''}  #${c.numero}  ${c.courriel}  [${c.role}, consentement ✓]${c.leaderTrouve ? `  → leader : ${c.leaderTrouve.prenom_1} ${c.leaderTrouve.nom_1}` : '  → aucun leader'}`)
 if (sautes.length) {
   console.log(`\n⚠️  Sautés (${sautes.length}) — rien n'a été écrasé :`)
   for (const s of sautes) console.log(`   • ligne ${s.ligne}  ${s.nom}  #${s.numero ?? '?'}  → ${s.raison}`)
@@ -161,4 +189,4 @@ if (erreurs.length) {
 }
 console.log(`\nRésumé : ${crees.length} ${ESSAI ? 'à créer' : 'créé(s)'}, ${sautes.length} sauté(s), ${erreurs.length} erreur(s).`)
 if (ESSAI) console.log('Si tout est correct, relancez la même commande SANS --essai.\n')
-else console.log('Aucun courriel envoyé : chaque leader utilise « Mot de passe oublié » à la page de connexion.\n')
+else console.log('Aucun courriel envoyé : chacun utilise « Mot de passe oublié » à la page de connexion.\n')
