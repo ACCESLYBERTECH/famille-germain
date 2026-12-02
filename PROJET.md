@@ -640,7 +640,7 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 4. Pas d'envoi de courriels « choisissez votre mot de passe » avant le congrès (décision de Mario : les PCI ne connaissent pas encore la plateforme)
 5. ✅ **Resend Forge activé le 2 déc. 2026** : Return-Path `bounce.acceslybertech.com` → CNAME `bounce` → `send.forge.rmta.net` ajouté dans la zone DNS WHC, « Verified ». Resend y déplace les envois graduellement. Aucun changement de code
 6. ✅ Suivi des ouvertures et des clics Resend : jamais activé (vérifié le 2 déc. 2026) — **ne pas l'activer** (Forge ne le supporte pas, et les liens modifiés nuisent à la livraison des billets/factures)
-7. Après Forge : envoyer un courriel test à une adresse **Gmail de Mario** (jamais à un vrai PCI) → vérifier dans Resend l'événement **« Delivered »** et l'arrivée dans la boîte de réception (pas Spam/Promotions)
+7. ✅ Test après Forge le 2 déc. 2026 : rapport des ventes (avec PDF joint) envoyé au Gmail de Mario → « Sent » et « Delivered » à la même minute, arrivé dans **Principale** (pas Spam/Promotions). Tests futurs : toujours vers une adresse de Mario, jamais un vrai PCI
 8. Plus tard (optionnel) : envoyer depuis un **sous-domaine** (ex. `billets@mail.acceslybertech.com`) pour protéger la réputation de l'adresse principale — demande du DNS + un petit changement de code
 
 <details><summary>Plan d'origine (archivé)</summary>
