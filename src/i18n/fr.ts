@@ -62,6 +62,8 @@ export const fr = {
     seConnecter: 'Se connecter',
     pasDeCompte: 'Pas encore de compte ?',
     creerCompte: 'Créer un compte',
+    enConstruction: 'PRÉSENTEMENT EN CONSTRUCTION – LANCEMENT EN COURS D\'ANNÉE 2027',
+    inscriptionFermee: 'EN CONSTRUCTION – Les inscriptions ne sont pas encore ouvertes.',
     erreurIdentifiants: 'Identifiant ou mot de passe incorrect.',
     identifiantIntrouvable: 'Identifiant introuvable.',
     identifiantRequis: 'Identifiant requis',

@@ -1,6 +1,7 @@
 'use client'
 
 import ChampMotDePasse from '@/components/ChampMotDePasse'
+import { EN_CONSTRUCTION } from '@/lib/enConstruction'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLangue, useT } from '@/i18n/client'
@@ -34,7 +35,36 @@ const ETATS_USA = [
   'West Virginia', 'Wisconsin', 'Wyoming',
 ]
 
+// Mode « en construction » : l'inscription est fermée (voir src/lib/enConstruction.ts)
+function InscriptionFermee() {
+  const t = useT()
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4 py-8" style={{ backgroundColor: '#F5F3EE' }}>
+      <div className="bg-white rounded-2xl shadow-lg overflow-hidden w-full max-w-md">
+        <div className="relative flex flex-col items-center gap-3 py-6 px-4" style={{ backgroundColor: '#1A2535' }}>
+          <ChoixLangue className="absolute top-3 right-3" />
+          <img src="/logo-yager.png" alt="Yager Group" className="h-16 w-auto max-w-full object-contain" />
+          <div className="w-3/5 h-px" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
+          <img src="/logo-germain.png" alt={t.commun.famille} className="h-9 w-auto object-contain" />
+        </div>
+        <div className="p-8 text-center space-y-5">
+          <p className="px-3 py-3 rounded-lg text-sm font-bold" style={{ color: '#C62828', backgroundColor: '#FDECEA', border: '1px solid #F5C2C0' }}>
+            🚧 {t.connexion.inscriptionFermee}
+          </p>
+          <p className="text-sm font-medium" style={{ color: '#C62828' }}>{t.connexion.enConstruction}</p>
+          <a href="/connexion" className="inline-block text-sm font-medium hover:underline" style={{ color: '#2E86C1' }}>{t.commun.retourConnexion}</a>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function InscriptionPage() {
+  if (EN_CONSTRUCTION) return <InscriptionFermee />
+  return <FormulaireInscription />
+}
+
+function FormulaireInscription() {
   const [etape, setEtape] = useState(1)
   const [chargement, setChargement] = useState(false)
   const [erreur, setErreur] = useState('')

@@ -7,6 +7,7 @@ import {
 } from '@/lib/comptes'
 import { getLangue } from '@/i18n/serveur'
 import { dict } from '@/i18n'
+import { EN_CONSTRUCTION } from '@/lib/enConstruction'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -23,6 +24,9 @@ export async function POST(request: Request) {
     const f = await request.json()
     const langue = await getLangue()
     const t = dict(langue)
+
+    // Mode « en construction » : aucune nouvelle inscription (voir src/lib/enConstruction.ts)
+    if (EN_CONSTRUCTION) return NextResponse.json({ erreur: t.connexion.inscriptionFermee }, { status: 403 })
 
     const courriel = normaliserCourriel(f.courriel)
     const numeroAmway = normaliserNumeroAmway(f.numero_amway)

@@ -642,6 +642,7 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 6. ✅ Suivi des ouvertures et des clics Resend : jamais activé (vérifié le 2 déc. 2026) — **ne pas l'activer** (Forge ne le supporte pas, et les liens modifiés nuisent à la livraison des billets/factures)
 7. ✅ Test après Forge le 2 déc. 2026 : rapport des ventes (avec PDF joint) envoyé au Gmail de Mario → « Sent » et « Delivered » à la même minute, arrivé dans **Principale** (pas Spam/Promotions). Tests futurs : toujours vers une adresse de Mario, jamais un vrai PCI
 8. Plus tard (optionnel) : envoyer depuis un **sous-domaine** (ex. `billets@mail.acceslybertech.com`) pour protéger la réputation de l'adresse principale — demande du DNS + un petit changement de code
+9. 🚧 **JUSTE AVANT LA PRÉSENTATION SUR SCÈNE : retirer le mode « en construction »** → dans `src/lib/enConstruction.ts`, mettre `EN_CONSTRUCTION = false`, puis commit + push (Vercel redéploie en ~2 min). Ça enlève le message rouge de la connexion et rouvre « Créer un compte », la page `/inscription` et l'API `/api/auth/inscription` (fermés depuis le 2 déc. 2026, parce que des gens trouvaient le site par recherche Internet et inscrivaient d'autres personnes). Vérifier sur www.acceslybertech.com que l'inscription fonctionne avant de monter sur scène
 
 <details><summary>Plan d'origine (archivé)</summary>
 

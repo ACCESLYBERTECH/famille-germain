@@ -1,6 +1,7 @@
 'use client'
 
 import ChampMotDePasse from '@/components/ChampMotDePasse'
+import { EN_CONSTRUCTION } from '@/lib/enConstruction'
 import { useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useT } from '@/i18n/client'
@@ -10,6 +11,7 @@ export default function ConnexionPage() {
   const [identifiant, setIdentifiant] = useState('')
   const [motDePasse, setMotDePasse] = useState('')
   const [erreur, setErreur] = useState('')
+  const [inscriptionFermee, setInscriptionFermee] = useState(false)
   const [chargement, setChargement] = useState(false)
   const supabase = createClient()
   const t = useT()
@@ -74,6 +76,11 @@ export default function ConnexionPage() {
         <div className="p-6 sm:p-8">
           <div className="text-center mb-8">
             <p className="text-sm" style={{ color: '#666666' }}>{t.connexion.espaceMembres}</p>
+            {EN_CONSTRUCTION && (
+              <p className="mt-4 px-3 py-2.5 rounded-lg text-sm font-bold" style={{ color: '#C62828', backgroundColor: '#FDECEA', border: '1px solid #F5C2C0' }}>
+                🚧 {t.connexion.enConstruction}
+              </p>
+            )}
           </div>
 
           <div className="space-y-4">
@@ -98,8 +105,11 @@ export default function ConnexionPage() {
 
             <p className="text-center text-sm" style={{ color: '#666666' }}>
               {t.connexion.pasDeCompte}{' '}
-              <a href="/inscription" style={{ color: '#2E86C1' }} className="font-medium hover:underline whitespace-nowrap">{t.connexion.creerCompte}</a>
+              <a href="/inscription" onClick={e => { if (EN_CONSTRUCTION) { e.preventDefault(); setInscriptionFermee(true) } }} style={{ color: '#2E86C1' }} className="font-medium hover:underline whitespace-nowrap">{t.connexion.creerCompte}</a>
             </p>
+            {inscriptionFermee && (
+              <p className="text-sm text-center font-bold" style={{ color: '#C62828' }}>🚧 {t.connexion.inscriptionFermee}</p>
+            )}
           </div>
         </div>
 
