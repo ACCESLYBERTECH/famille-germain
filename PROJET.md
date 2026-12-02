@@ -692,6 +692,7 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 - **Plateforme bilingue FR / EN** complète (5 étapes + champs anglais de l'admin) — voir la section « Plateforme bilingue »
 - **Page Contact** branchée sur Resend (le message arrive vraiment à l'admin)
 - **Courriels : relance automatique** sur l'erreur 429 de Resend (jusqu'à 4 essais : 1 s, 2 s, 4 s, 8 s) — jamais sur les autres erreurs, pour éviter les doublons (`src/lib/email.ts`)
+- **Ville prévue SUR PLACE** (2 déc. 2026, SQL `sql/ville-prevue.sql`) : à l'achat, si l'événement a 2 villes ou plus et que la personne choisit SUR PLACE, elle choisit sa ville (obligatoire, une par personne). Colonne `billets.ville_prevue_id` (prévision seulement — le billet reste valide dans toutes les villes ; le décompte réel = le scan). Admin › Billets : tableau Prévus / Scannés par ville ; BILLETS PLATINES : prévisions par ville de son groupe + ville sur chaque billet, CSV et rapport PDF ; Mes billets : « Ville prévue ». Billets offerts et anciens billets : « Non précisée »
 - **Œil 👁 pour afficher le mot de passe** (connexion, inscription, réinitialisation, portiers) — `src/components/ChampMotDePasse.tsx`
 - **Co-PCI par les leaders** (interrupteur admin `reglages.leaders_modifient_co_pci` + trace `co_pci_modifie_par/le`) ; **Offrir un billet** : leaders, co-PCI, recherche # Amway, anti-doublon, sans les conférences sans billet
 

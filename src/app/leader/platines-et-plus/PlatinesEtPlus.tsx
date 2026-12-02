@@ -37,7 +37,9 @@ interface Billet {
   est_sans_frais: boolean
   created_at: string
   mode_participation: string | null
-  evenements: { nom: string; date_debut: string; a_banquet: boolean } | null
+  ville_prevue_id?: string | null
+  ville_prevue?: { nom_ville: string } | null
+  evenements: { nom: string; date_debut: string; a_banquet: boolean; villes?: { id: string; nom_ville: string; ordre: number }[] } | null
 }
 
 interface Leader {
@@ -160,6 +162,23 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
       else totaux[nom].surPlace++
     })
     return totaux
+  }, [billets])
+
+  // Événements à plusieurs villes : prévisions SUR PLACE de son groupe, par ville (choix fait à l'achat)
+  const villesParEvenement = useMemo(() => {
+    const resultat: Record<string, { lignes: { nom: string; prevus: number }[]; nonPrecisee: number }> = {}
+    const actifs = billets.filter(b => b.statut !== 'rembourse')
+    actifs.forEach(b => {
+      const nom = b.evenements?.nom ?? 'Inconnu'
+      const villes = b.evenements?.villes ?? []
+      if (villes.length < 2 || resultat[nom]) return
+      const sp = actifs.filter(x => x.evenements?.nom === nom && x.mode_participation !== 'virtuel')
+      resultat[nom] = {
+        lignes: [...villes].sort((x, y) => x.ordre - y.ordre).map(v => ({ nom: v.nom_ville, prevus: sp.filter(x => x.ville_prevue_id === v.id).length })),
+        nonPrecisee: sp.filter(x => !x.ville_prevue_id || !villes.some(v => v.id === x.ville_prevue_id)).length,
+      }
+    })
+    return resultat
   }, [billets])
 
   function nomLeader(leaderId: string | null): string | null {
@@ -460,7 +479,8 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
         ? (banquetsAchetes.some(ba => ba.billet_id === b.id) ? tl.avecBanquet : tl.sansBanquet)
         : ''
       const mode = b.mode_participation === 'virtuel' ? tl.virtuel : tl.surPlace
-      return [date, nom, amway, groupe, leader, evenement, statut, mode, banquet]
+      const ville = b.mode_participation === 'virtuel' ? '' : (b.ville_prevue?.nom_ville ?? '')
+      return [date, nom, amway, groupe, leader, evenement, statut, mode, ville, banquet]
     })
 
     const contenu = [entetes, ...lignes]
@@ -603,6 +623,23 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                     <span className="text-xs" style={{ color: '#4CAF7D' }}>🏛️ {tl.surPlace}{tl.dp}<strong>{stats.surPlace}</strong></span>
                     <span className="text-xs" style={{ color: '#2E86C1' }}>💻 {tl.virtuel}{tl.dp}<strong>{stats.virtuel}</strong></span>
                   </div>
+                  {villesParEvenement[ev] && (
+                    <div className="mt-2 ml-1 rounded-lg overflow-hidden max-w-sm" style={{ border: '1px solid #E8E4DC' }}>
+                      <p className="px-3 py-1.5 text-xs font-medium" style={{ backgroundColor: '#F8F7F4', color: '#666666' }}>🏙️ {tl.previsionsVilles}</p>
+                      {villesParEvenement[ev].lignes.map(v => (
+                        <div key={v.nom} className="flex justify-between px-3 py-1.5 text-xs border-t" style={{ borderColor: '#F0EDE6', color: '#1A2535' }}>
+                          <span>{v.nom}</span>
+                          <strong>{v.prevus}</strong>
+                        </div>
+                      ))}
+                      {villesParEvenement[ev].nonPrecisee > 0 && (
+                        <div className="flex justify-between px-3 py-1.5 text-xs border-t" style={{ borderColor: '#F0EDE6', color: '#999999' }}>
+                          <span>{tl.villeNonPrecisee}</span>
+                          <span>{villesParEvenement[ev].nonPrecisee}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -720,7 +757,7 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                         {billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E8F5E9', color: '#4CAF7D' }}>{tl.sansFrais}</span>}
                         {billet.prix_paye === 0 && !billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#F3E5F5', color: '#9C27B0' }}>{tl.billetOffert}</span>}
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: billet.mode_participation === 'virtuel' ? '#E3F2FD' : '#E8F5E9', color: billet.mode_participation === 'virtuel' ? '#2E86C1' : '#4CAF7D' }}>
-                          {billet.mode_participation === 'virtuel' ? `💻 ${tl.virtuel}` : `🏛️ ${tl.surPlace}`}
+                          {billet.mode_participation === 'virtuel' ? `💻 ${tl.virtuel}` : `🏛️ ${tl.surPlace}${billet.ville_prevue ? ` · ${billet.ville_prevue.nom_ville}` : ''}`}
                         </span>
                         {billet.est_sans_frais && billet.evenements?.a_banquet && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: aBanquetAchete ? '#E8F5E9' : '#FFF3E0', color: aBanquetAchete ? '#4CAF7D' : '#E57373' }}>

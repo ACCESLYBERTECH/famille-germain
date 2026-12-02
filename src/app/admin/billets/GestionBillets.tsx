@@ -14,7 +14,10 @@ interface Billet {
   created_at: string
   stripe_payment_intent_id: string | null
   mode_participation: string | null
-  evenements: { nom: string; date_debut: string; a_banquet: boolean } | null
+  ville_prevue_id?: string | null
+  scanne_ville_id?: string | null
+  ville_prevue?: { nom_ville: string } | null
+  evenements: { nom: string; date_debut: string; a_banquet: boolean; villes?: { id: string; nom_ville: string; ordre: number }[] } | null
   comptes: { prenom_1: string; nom_1: string; courriel: string; numero_amway: string; leader_id: string | null; groupe?: string | null } | null
 }
 
@@ -94,6 +97,28 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
       else totaux[nom].surPlace++
     })
     return totaux
+  }, [billets])
+
+  // Événements à plusieurs villes : prévisions SUR PLACE (choix à l'achat) et scans réels par ville
+  const villesParEvenement = useMemo(() => {
+    const resultat: Record<string, { lignes: { nom: string; prevus: number; scannes: number }[]; nonPrecisee: number }> = {}
+    const actifs = billets.filter(b => b.statut !== 'rembourse')
+    actifs.forEach(b => {
+      const nom = b.evenements?.nom ?? 'Inconnu'
+      const villes = b.evenements?.villes ?? []
+      if (villes.length < 2 || resultat[nom]) return
+      const duMeme = actifs.filter(x => x.evenements?.nom === nom)
+      const sp = duMeme.filter(x => x.mode_participation !== 'virtuel')
+      resultat[nom] = {
+        lignes: [...villes].sort((x, y) => x.ordre - y.ordre).map(v => ({
+          nom: v.nom_ville,
+          prevus: sp.filter(x => x.ville_prevue_id === v.id).length,
+          scannes: duMeme.filter(x => x.scanne_ville_id === v.id).length,
+        })),
+        nonPrecisee: sp.filter(x => !x.ville_prevue_id || !villes.some(v => v.id === x.ville_prevue_id)).length,
+      }
+    })
+    return resultat
   }, [billets])
 
   const nomsEvenements = useMemo(() => {
@@ -291,6 +316,29 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
                       💻 Virtuel : <strong>{stats.virtuel}</strong>
                     </span>
                   </div>
+                  {villesParEvenement[ev] && (
+                    <div className="mt-2 ml-1 rounded-lg overflow-hidden max-w-md" style={{ border: '1px solid #E8E4DC' }}>
+                      <div className="grid grid-cols-3 px-3 py-1.5 text-xs font-medium" style={{ backgroundColor: '#F8F7F4', color: '#666666' }}>
+                        <span>🏙️ Sur place par ville</span>
+                        <span className="text-right">Prévus</span>
+                        <span className="text-right">Scannés</span>
+                      </div>
+                      {villesParEvenement[ev].lignes.map(v => (
+                        <div key={v.nom} className="grid grid-cols-3 px-3 py-1.5 text-xs border-t" style={{ borderColor: '#F0EDE6', color: '#1A2535' }}>
+                          <span>{v.nom}</span>
+                          <span className="text-right font-bold">{v.prevus}</span>
+                          <span className="text-right">{v.scannes}</span>
+                        </div>
+                      ))}
+                      {villesParEvenement[ev].nonPrecisee > 0 && (
+                        <div className="grid grid-cols-3 px-3 py-1.5 text-xs border-t" style={{ borderColor: '#F0EDE6', color: '#999999' }}>
+                          <span>Non précisée</span>
+                          <span className="text-right">{villesParEvenement[ev].nonPrecisee}</span>
+                          <span />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -370,7 +418,7 @@ export default function GestionBillets({ billets, evenements, pcis, leaders, ban
                     <p className="font-semibold" style={{ color: '#1A2535' }}>{billet.nom_pci}</p>
                     <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={statutStyle(billet.statut)}>{statutLabel(billet.statut)}</span>
                     <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: estVirtuel ? '#E3F2FD' : '#E8F5E9', color: estVirtuel ? '#2E86C1' : '#4CAF7D' }}>
-                      {estVirtuel ? '💻 Virtuel' : '🏛️ Sur place'}
+                      {estVirtuel ? '💻 Virtuel' : `🏛️ Sur place${billet.ville_prevue ? ` · ${billet.ville_prevue.nom_ville}` : ''}`}
                     </span>
                     {billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#E8F5E9', color: '#4CAF7D' }}>Sans frais</span>}
                     {billet.prix_paye === 0 && !billet.est_sans_frais && <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#F3E5F5', color: '#9C27B0' }}>Billet offert</span>}

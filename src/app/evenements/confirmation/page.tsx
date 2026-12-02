@@ -8,6 +8,7 @@ import { formaterAllergies } from '@/lib/allergies'
 import { getLangue } from '@/i18n/serveur'
 import { dict, texteLangue } from '@/i18n'
 import { dateLongue, formatArgent } from '@/i18n/format'
+import { villesPrevuesValides } from '@/lib/villePrevue'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -41,7 +42,7 @@ export default async function ConfirmationPage({ searchParams }: Props) {
 
   const { data: evenement } = await supabase
     .from('evenements')
-    .select('*')
+    .select('*, villes:evenement_villes(id, nom_ville)')
     .eq('id', evenement_id)
     .single()
 
@@ -68,6 +69,12 @@ export default async function ConfirmationPage({ searchParams }: Props) {
   if (nomsListe.length === 0 && nom_pci) {
     nomsListe = [decodeURIComponent(nom_pci)]
   }
+
+  // Ville prévue SUR PLACE : choisie à l'achat, enregistrée dans les metadata Stripe (revalidée ici)
+  let villesBrut: unknown = {}
+  try { villesBrut = meta.villes_prevues ? JSON.parse(meta.villes_prevues) : {} } catch { villesBrut = {} }
+  const { villes: villesPrevues } = await villesPrevuesValides(supabase, evenement_id, nomsListe, villesBrut, modesParticipation)
+  const nomVille = (nom: string) => (evenement?.villes ?? []).find((v: { id: string }) => v.id === villesPrevues[nom])?.nom_ville ?? ''
 
   const { data: billetsExistants } = await supabase
     .from('billets')
@@ -97,6 +104,7 @@ export default async function ConfirmationPage({ searchParams }: Props) {
       prix_total: Math.round((prixTotalMeta / quantite) * 100) / 100,
       allergies: allergiesMeta,
       mode_participation: modeNom,
+      ville_prevue_id: villesPrevues[nom] ?? null,
       stripe_payment_intent_id: payment_intent,
       qr_code_token: token,
       statut: 'vendu',
@@ -174,7 +182,7 @@ export default async function ConfirmationPage({ searchParams }: Props) {
               <div key={nom} className="flex items-center justify-between">
                 <p className="text-sm" style={{ color: '#666666' }}>{tc.billetPour} <strong>{nom}</strong></p>
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: modesParticipation[nom] === 'virtuel' ? '#E3F2FD' : '#E8F5E9', color: modesParticipation[nom] === 'virtuel' ? '#2E86C1' : '#4CAF7D' }}>
-                  {modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}
+                  {modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}{modesParticipation[nom] !== 'virtuel' && nomVille(nom) ? ` · ${nomVille(nom)}` : ''}
                 </span>
               </div>
             ))}

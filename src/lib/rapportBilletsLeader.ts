@@ -67,7 +67,7 @@ export async function chargerRapportBilletsLeader(userId: string, estAdmin: bool
   for (let i = 0; i < ids.length; i += 300) {
     const { data } = await supabaseAdmin
       .from('billets')
-      .select('id, compte_id, nom_pci, statut, prix_paye, est_sans_frais, offert_par_admin, mode_participation, created_at, evenements(nom, date_debut, lieu, a_banquet), comptes!billets_compte_id_fkey(numero_amway, groupe, leader_id)')
+      .select('id, compte_id, nom_pci, statut, prix_paye, est_sans_frais, offert_par_admin, mode_participation, created_at, evenements(nom, date_debut, lieu, a_banquet), ville_prevue:evenement_villes!billets_ville_prevue_id_fkey(nom_ville), comptes!billets_compte_id_fkey(numero_amway, groupe, leader_id)')
       .in('id', ids.slice(i, i + 300))
     billets.push(...(data ?? []))
   }
@@ -97,7 +97,7 @@ export async function chargerRapportBilletsLeader(userId: string, estAdmin: bool
     numero: b.comptes?.numero_amway ?? '',
     groupe: nettoyer(b.comptes?.groupe ?? ''),
     leader: nettoyer(nomLeader(b.comptes?.leader_id)),
-    mode: b.mode_participation === 'virtuel' ? tl.virtuel : tl.surPlace,
+    mode: b.mode_participation === 'virtuel' ? tl.virtuel : [tl.surPlace, nettoyer(b.ville_prevue?.nom_ville ?? '')].filter(Boolean).join(' – '),
     type: b.est_sans_frais ? tl.sansFrais : Number(b.prix_paye) === 0 ? tl.billetOffert : tr.paye(argent(Number(b.prix_paye))),
     banquet: b.evenements?.a_banquet && b.est_sans_frais ? (avecBanquet.has(b.id) ? tl.avecBanquet : tl.sansBanquet) : '—',
     statut: statutTexte(b.statut),

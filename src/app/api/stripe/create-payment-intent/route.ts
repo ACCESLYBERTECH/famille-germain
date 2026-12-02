@@ -4,6 +4,7 @@ import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { peutVoirEvenement } from '@/lib/leadership'
 import { maintenantQuebec } from '@/lib/heureQuebec'
+import { villesPrevuesValides } from '@/lib/villePrevue'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ erreur: te.nonAutorise }, { status: 401 })
 
-    const { evenement_id, nom_pci, quantite = 1, allergies, modes_participation } = await request.json()
+    const { evenement_id, nom_pci, quantite = 1, allergies, modes_participation, villes_prevues } = await request.json()
 
     const { data: evenement } = await supabase
       .from('evenements')
@@ -57,6 +58,11 @@ export async function POST(request: NextRequest) {
     const est_sans_frais = compte.periode_sf_fin
       ? new Date(evenement.date_debut) <= new Date(compte.periode_sf_fin)
       : false
+
+    // Ville prévue SUR PLACE (événement à plusieurs villes) : obligatoire pour chaque personne sur place
+    const nomsAchat: string[] = String(nom_pci ?? '').split(' & ').map((n: string) => n.trim()).filter(Boolean)
+    const { villes: villesPrevues, manquantes } = await villesPrevuesValides(supabase, evenement_id, nomsAchat, villes_prevues, modes_participation)
+    if (manquantes.length > 0) return NextResponse.json({ erreur: te.villeRequise }, { status: 400 })
 
     if (est_sans_frais) {
       const noms = nom_pci.includes(' & ') ? nom_pci.split(' & ') : [nom_pci]
@@ -89,6 +95,7 @@ export async function POST(request: NextRequest) {
           prix_total: 0,
           allergies: null,
           mode_participation: modeNom,
+          ville_prevue_id: villesPrevues[nom.trim()] ?? null,
           qr_code_token: token,
           statut: 'vendu',
         })
@@ -119,6 +126,7 @@ export async function POST(request: NextRequest) {
         prix_total: totalGrossUp.toString(),
         allergies: allergies ?? '',
         modes_participation: modes_participation ? JSON.stringify(modes_participation) : '',
+        villes_prevues: Object.keys(villesPrevues).length > 0 ? JSON.stringify(villesPrevues) : '',
       },
     })
 
@@ -135,4 +143,4 @@ export async function POST(request: NextRequest) {
     console.error('Stripe error:', error)
     return NextResponse.json({ erreur: te.serveur }, { status: 500 })
   }
-}
+}

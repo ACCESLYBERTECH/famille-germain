@@ -26,7 +26,7 @@ export default async function MesBilletsPage() {
 
   const { data: billets } = await supabase
     .from('billets')
-    .select('*, evenement:evenements(*)')
+    .select('*, evenement:evenements(*), ville_prevue:evenement_villes!billets_ville_prevue_id_fkey(nom_ville)')
     .eq('compte_id', user.id)
     .neq('statut', 'rembourse')
     .order('created_at', { ascending: false })
@@ -65,4 +65,4 @@ export default async function MesBilletsPage() {
       </div>
     </div>
   )
-}
+}

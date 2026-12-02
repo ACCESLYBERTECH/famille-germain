@@ -14,6 +14,8 @@ interface Billet {
   prix_paye: number
   prix_total: number | null
   statut: string
+  mode_participation?: string | null
+  ville_prevue?: { nom_ville: string } | null
   evenement: {
     nom: string
     date_debut: string
@@ -97,6 +99,12 @@ export default function MesBilletsClient({ billets, banquetsAchetes }: Props) {
                     {billet.evenement?.lieu && (
                       <p className="text-sm mb-1" style={{ color: '#666666' }}>{'📍 '}{billet.evenement.lieu}</p>
                     )}
+                    {billet.ville_prevue && billet.mode_participation !== 'virtuel' && (
+                      <p className="text-sm mb-1" style={{ color: '#666666' }}>
+                        {'🏙️ '}{tb.villePrevue} <strong>{billet.ville_prevue.nom_ville}</strong>
+                        <span className="text-xs" style={{ color: '#999999' }}> · {tb.valideToutesVilles}</span>
+                      </p>
+                    )}
                     <p className="text-sm mb-2" style={{ color: '#666666' }}>
                       {tb.billetPour} <strong>{billet.nom_pci}</strong>
                     </p>
@@ -172,6 +180,9 @@ export default function MesBilletsClient({ billets, banquetsAchetes }: Props) {
               {billetZoom.evenement?.lieu && (
                 <p className="text-sm mt-0.5" style={{ color: '#666666' }}>📍 {billetZoom.evenement.lieu}</p>
               )}
+              {billetZoom.ville_prevue && billetZoom.mode_participation !== 'virtuel' && (
+                <p className="text-sm mt-0.5" style={{ color: '#666666' }}>🏙️ {tb.villePrevue} <strong>{billetZoom.ville_prevue.nom_ville}</strong></p>
+              )}
             </div>
 
             {/* Fond blanc autour du code : plus facile à lire pour le scanner */}
@@ -203,4 +214,4 @@ export default function MesBilletsClient({ billets, banquetsAchetes }: Props) {
       )}
     </>
   )
-}
+}

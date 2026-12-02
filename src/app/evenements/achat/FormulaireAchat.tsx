@@ -122,6 +122,11 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
   const nomEvenement = texteLangue(langue, evenement.nom, (evenement as any).nom_en)
   const [nomsSelectionnes, setNomsSelectionnes] = useState<string[]>([])
   const [modesParticipation, setModesParticipation] = useState<Record<string, string>>({})
+  // Ville prévue SUR PLACE : demandée seulement quand l'événement a 2 villes ou plus
+  const [villesPrevues, setVillesPrevues] = useState<Record<string, string>>({})
+  const villesEvenement = [...(evenement.villes ?? [])].sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0))
+  const demanderVille = villesEvenement.length >= 2
+  const nomVille = (id: string | undefined) => villesEvenement.find(v => v.id === id)?.nom_ville ?? ''
   const [clientSecret, setClientSecret] = useState('')
   const [chargement, setChargement] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -179,6 +184,10 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
     if (nomsSelectionnes.length === 0) {
       setErreur(ta.choisirNom); return
     }
+    if (demanderVille) {
+      const sansVille = nomsSelectionnes.find(nom => (modesParticipation[nom] ?? 'sur_place') !== 'virtuel' && !villesPrevues[nom])
+      if (sansVille) { setErreur(ta.choisirVille(sansVille.split(' ')[0])); return }
+    }
     setErreur('')
 
     if (!estSansFrais && aBanquet) {
@@ -203,6 +212,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
         quantite: nomsSelectionnes.length,
         allergies: allergiesJSON(),
         modes_participation: modesParticipation,
+        villes_prevues: demanderVille ? villesPrevues : {},
       }),
     })
 
@@ -279,6 +289,23 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
                             <p className="text-xs font-medium" style={{ color: '#1A2535' }}>{ta.virtuel}</p>
                           </label>
                         </div>
+                        {demanderVille && mode !== 'virtuel' && (
+                          <div className="mt-3">
+                            <p className="text-xs font-medium mb-2" style={{ color: '#1A2535' }}>{ta.villeQuestion} <span style={{ color: '#E57373' }}>*</span></p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {villesEvenement.map(v => {
+                                const choisie = villesPrevues[nom] === v.id
+                                return (
+                                  <label key={v.id} className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border transition-colors" style={{ borderColor: choisie ? '#C9A84C' : '#E0E0E0', backgroundColor: choisie ? '#FFF8E1' : 'white' }}>
+                                    <input type="radio" name={`ville-${nom}`} checked={choisie} onChange={() => { setVillesPrevues(m => ({ ...m, [nom]: v.id })); setErreur('') }} />
+                                    <p className="text-xs font-medium" style={{ color: '#1A2535' }}>{v.nom_ville}</p>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                            <p className="text-xs mt-2" style={{ color: '#999999' }}>{ta.billetValideToutesVilles}</p>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -376,7 +403,7 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
           <div className="rounded-lg p-3 text-xs space-y-1" style={{ backgroundColor: '#F8F7F4', border: '1px solid #E0E0E0' }}>
             {nomsSelectionnes.map(nom => (
               <p key={nom} style={{ color: '#666666' }}>
-                {nom}{langue === 'en' ? ':' : ' :'} <strong style={{ color: '#1A2535' }}>{modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}</strong>
+                {nom}{langue === 'en' ? ':' : ' :'} <strong style={{ color: '#1A2535' }}>{modesParticipation[nom] === 'virtuel' ? ta.virtuel : ta.surPlace}{demanderVille && modesParticipation[nom] !== 'virtuel' && villesPrevues[nom] ? ` · ${nomVille(villesPrevues[nom])}` : ''}</strong>
               </p>
             ))}
           </div>
@@ -448,4 +475,4 @@ export default function FormulaireAchat({ evenement, compte, estSansFrais, prix,
       )}
     </div>
   )
-}
+}

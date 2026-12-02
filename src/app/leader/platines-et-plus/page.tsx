@@ -56,7 +56,7 @@ export default async function PlatinesEtPlusPage() {
   const { data: billets } = idsPourBillets.length > 0
     ? await supabaseAdmin
         .from('billets')
-        .select('*, evenements(nom, date_debut, a_banquet)')
+        .select('*, evenements(nom, date_debut, a_banquet, villes:evenement_villes(id, nom_ville, ordre)), ville_prevue:evenement_villes!billets_ville_prevue_id_fkey(nom_ville)')
         .in('compte_id', idsPourBillets)
         .order('created_at', { ascending: false })
     : { data: [] }
