@@ -610,7 +610,7 @@ const publicRoutes = [
 ### DNS chez WHC (zone acceslybertech.com)
 - `acceslybertech.com` **A** → `216.150.1.1` (Vercel) · `www` **CNAME** → `73a7850b40fb0751.vercel-dns-017.com` (Vercel)
 - **Courriels restent chez WHC** : `mail.acceslybertech.com` **A** → `173.209.53.234` ; **MX** → `mail.acceslybertech.com` (avant : MX vers le domaine lui-même → aurait suivi le site chez Vercel)
-- Ne jamais toucher : webmail/cpanel/whm/ftp (A WHC), TXT spf/_dmarc/default._domainkey, `resend._domainkey` + `send` (MX/TXT Resend), `_acme-challenge`, `_cpanel-dcv`
+- Ne jamais toucher : webmail/cpanel/whm/ftp (A WHC), TXT spf/_dmarc/default._domainkey, `resend._domainkey` + `send` (MX/TXT Resend) + `bounce` (CNAME Resend Forge), `_acme-challenge`, `_cpanel-dcv`
 - Applications courriel : serveur entrant/sortant = `mail.acceslybertech.com`
 
 ### Commande déploiement
@@ -638,6 +638,10 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 2. Sur scène : demander d'utiliser les **données cellulaires (4G/5G)** plutôt que le Wi-Fi de l'hôtel
 3. ✅ Courriels Resend : relance automatique si Resend répond « trop de demandes » (429) — fait le 30 nov. 2026
 4. Pas d'envoi de courriels « choisissez votre mot de passe » avant le congrès (décision de Mario : les PCI ne connaissent pas encore la plateforme)
+5. ✅ **Resend Forge activé le 2 déc. 2026** : Return-Path `bounce.acceslybertech.com` → CNAME `bounce` → `send.forge.rmta.net` ajouté dans la zone DNS WHC, « Verified ». Resend y déplace les envois graduellement. Aucun changement de code
+6. ✅ Suivi des ouvertures et des clics Resend : jamais activé (vérifié le 2 déc. 2026) — **ne pas l'activer** (Forge ne le supporte pas, et les liens modifiés nuisent à la livraison des billets/factures)
+7. Après Forge : envoyer un courriel test à une adresse **Gmail de Mario** (jamais à un vrai PCI) → vérifier dans Resend l'événement **« Delivered »** et l'arrivée dans la boîte de réception (pas Spam/Promotions)
+8. Plus tard (optionnel) : envoyer depuis un **sous-domaine** (ex. `billets@mail.acceslybertech.com`) pour protéger la réputation de l'adresse principale — demande du DNS + un petit changement de code
 
 <details><summary>Plan d'origine (archivé)</summary>
 
