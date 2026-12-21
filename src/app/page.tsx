@@ -3,6 +3,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { estAdminOuDeveloppeur, estDeveloppeur } from '@/lib/acces'
+import { maintenantQuebec } from '@/lib/heureQuebec'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -38,20 +39,50 @@ export default async function Home() {
     { count: pciEnAttente },
     { count: totalLeaders },
     { count: totalEvenements },
-    { count: totalBillets },
-    { count: billetsUtilises },
     { count: billetsRembourses },
-    { count: billetsOfferts },
   ] = await Promise.all([
     supabaseAdmin.from('comptes').select('*', { count: 'exact', head: true }).eq('role', 'pci').eq('statut', 'actif'),
     supabaseAdmin.from('comptes').select('*', { count: 'exact', head: true }).eq('statut', 'en_attente'),
     supabaseAdmin.from('comptes').select('*', { count: 'exact', head: true }).eq('role', 'leader').eq('statut', 'actif'),
     supabaseAdmin.from('evenements').select('*', { count: 'exact', head: true }).eq('statut', 'actif'),
-    modeDev ? compteVide : supabaseAdmin.from('billets').select('*', { count: 'exact', head: true }).eq('statut', 'vendu'),
-    modeDev ? compteVide : supabaseAdmin.from('billets').select('*', { count: 'exact', head: true }).eq('statut', 'utilise'),
     modeDev ? compteVide : supabaseAdmin.from('billets').select('*', { count: 'exact', head: true }).eq('statut', 'rembourse'),
-    modeDev ? compteVide : supabaseAdmin.from('billets').select('*', { count: 'exact', head: true }).eq('statut', 'vendu').eq('prix_paye', 0).eq('est_sans_frais', false),
   ])
+
+  // Billets valides (non remboursés), classés selon la date de l'événement :
+  // un événement est « passé » le lendemain de sa date de fin (heure du Québec).
+  // Les billets virtuels ne sont jamais scannés : le scan ne mesure que la présence SUR PLACE.
+  type LigneBillet = { statut: string; mode_participation: string | null; est_sans_frais: boolean; prix_paye: number | null; evenements: { date_debut: string; date_fin: string | null } | null }
+  const billetsValides: LigneBillet[] = []
+  if (!modeDev) {
+    for (let debut = 0; ; debut += 1000) {
+      const { data } = await supabaseAdmin
+        .from('billets')
+        .select('statut, mode_participation, est_sans_frais, prix_paye, evenements(date_debut, date_fin)')
+        .neq('statut', 'rembourse')
+        .range(debut, debut + 999)
+      const lot = (data ?? []) as unknown as LigneBillet[]
+      billetsValides.push(...lot)
+      if (lot.length < 1000) break
+    }
+  }
+  const aujourdhui = maintenantQuebec().toISOString().slice(0, 10)
+  const estPasse = (b: LigneBillet) => {
+    const fin = (b.evenements?.date_fin || b.evenements?.date_debut || '').slice(0, 10)
+    return fin !== '' && fin < aujourdhui
+  }
+  const aVenir = billetsValides.filter(b => !estPasse(b))
+  const passes = billetsValides.filter(estPasse)
+  const passesSurPlace = passes.filter(b => b.mode_participation !== 'virtuel')
+  const stats = {
+    emis: billetsValides.length,
+    aVenir: aVenir.length,
+    aVenirSurPlace: aVenir.filter(b => b.mode_participation !== 'virtuel').length,
+    aVenirVirtuel: aVenir.filter(b => b.mode_participation === 'virtuel').length,
+    passes: passes.length,
+    passesSurPlace: passesSurPlace.length,
+    passesScannes: passesSurPlace.filter(b => b.statut === 'utilise').length,
+    offerts: billetsValides.filter(b => !b.est_sans_frais && Number(b.prix_paye ?? 0) === 0).length,
+  }
 
   // Derniers PCI en attente
   const { data: derniersEnAttente } = await supabaseAdmin
@@ -107,21 +138,34 @@ export default async function Home() {
 
         {/* Stats billets */}
         <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#C9A84C' }}>Billets</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           <a href="/admin/billets" className="bg-white rounded-2xl shadow p-5 text-center hover:shadow-md transition-shadow block">
-            <p className="text-3xl font-bold mb-1" style={{ color: '#2E86C1' }}>{masque(totalBillets)}</p>
-            <p className="text-sm" style={{ color: '#666666' }}>Vendus</p>
+            <p className="text-3xl font-bold mb-1" style={{ color: '#1A2535' }}>{masque(stats.emis)}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>Billets émis</p>
           </a>
           <a href="/admin/billets" className="bg-white rounded-2xl shadow p-5 text-center hover:shadow-md transition-shadow block">
-            <p className="text-3xl font-bold mb-1" style={{ color: '#4CAF7D' }}>{masque(billetsUtilises)}</p>
-            <p className="text-sm" style={{ color: '#666666' }}>Utilisés</p>
+            <p className="text-3xl font-bold mb-1" style={{ color: '#2E86C1' }}>{masque(stats.aVenir)}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>Événements à venir</p>
+            {!modeDev && <p className="text-xs mt-1" style={{ color: '#999999' }}>{stats.aVenirSurPlace} sur place · {stats.aVenirVirtuel} virtuel{stats.aVenirVirtuel > 1 ? 's' : ''}</p>}
+          </a>
+          <a href="/admin/billets" className="bg-white rounded-2xl shadow p-5 text-center hover:shadow-md transition-shadow block">
+            <p className="text-3xl font-bold mb-1" style={{ color: '#4CAF7D' }}>{masque(stats.passes)}</p>
+            <p className="text-sm" style={{ color: '#666666' }}>Événements passés</p>
+            {!modeDev && (
+              <>
+                <p className="text-xs mt-1" style={{ color: '#999999' }}>{stats.passesSurPlace} sur place · {stats.passes - stats.passesSurPlace} virtuel{stats.passes - stats.passesSurPlace > 1 ? 's' : ''}</p>
+                {stats.passesSurPlace > 0 && (
+                  <p className="text-xs" style={{ color: '#999999' }}>Présence sur place : {stats.passesScannes}/{stats.passesSurPlace} ({Math.round(stats.passesScannes / stats.passesSurPlace * 100)}&nbsp;%)</p>
+                )}
+              </>
+            )}
           </a>
           <a href="/admin/billets" className="bg-white rounded-2xl shadow p-5 text-center hover:shadow-md transition-shadow block">
             <p className="text-3xl font-bold mb-1" style={{ color: '#E57373' }}>{masque(billetsRembourses)}</p>
             <p className="text-sm" style={{ color: '#666666' }}>Remboursés</p>
           </a>
           <a href="/admin/billets" className="bg-white rounded-2xl shadow p-5 text-center hover:shadow-md transition-shadow block">
-            <p className="text-3xl font-bold mb-1" style={{ color: '#9C27B0' }}>{masque(billetsOfferts)}</p>
+            <p className="text-3xl font-bold mb-1" style={{ color: '#9C27B0' }}>{masque(stats.offerts)}</p>
             <p className="text-sm" style={{ color: '#666666' }}>Billets offerts</p>
           </a>
         </div>
@@ -221,4 +265,4 @@ export default async function Home() {
       </div>
     </div>
   )
-}
+}
