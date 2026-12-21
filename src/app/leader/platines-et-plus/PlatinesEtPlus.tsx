@@ -8,6 +8,7 @@ import type { EvenementReconnaissances, TypeReconnaissance, EntreeVirtuel, Ligne
 import { correspondGroupe, cheminsGroupes, libelleFiltreGroupe, SANS_GROUPE } from '@/lib/groupes'
 import { useLangue, useT } from '@/i18n/client'
 import { dateCourte } from '@/i18n/format'
+import { maintenantQuebec } from '@/lib/heureQuebec'
 
 interface PCI {
   id: string
@@ -39,7 +40,7 @@ interface Billet {
   mode_participation: string | null
   ville_prevue_id?: string | null
   ville_prevue?: { nom_ville: string } | null
-  evenements: { nom: string; date_debut: string; a_banquet: boolean; villes?: { id: string; nom_ville: string; ordre: number }[] } | null
+  evenements: { nom: string; date_debut: string; date_fin?: string | null; a_banquet: boolean; villes?: { id: string; nom_ville: string; ordre: number }[] } | null
 }
 
 interface Leader {
@@ -146,20 +147,50 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
     [elementsGroupes, estAdmin, leadersGroupe, leaderConnecteId]
   )
 
+  // Un événement est « passé » le lendemain de sa date de fin (heure du Québec).
+  // Les billets virtuels ne sont jamais scannés : le scan ne mesure que la présence SUR PLACE.
+  const aujourdhui = maintenantQuebec().toISOString().slice(0, 10)
+  const finEvenement = (b: Billet) => (b.evenements?.date_fin || b.evenements?.date_debut || '').slice(0, 10)
+  const estPasse = (b: Billet) => { const fin = finEvenement(b); return fin !== '' && fin < aujourdhui }
+
+  // À venir d'abord (le plus proche en premier), puis les événements passés (le plus récent en premier)
   const evenements = useMemo(() => {
-    const noms = new Map<string, string>()
-    billets.forEach(b => { if (b.evenements?.nom) noms.set(b.evenements.nom, b.evenements.nom) })
-    return Array.from(noms.values()).sort()
-  }, [billets])
+    const infos = new Map<string, { fin: string; passe: boolean }>()
+    billets.forEach(b => { if (b.evenements?.nom) infos.set(b.evenements.nom, { fin: finEvenement(b), passe: estPasse(b) }) })
+    return Array.from(infos.entries())
+      .sort(([, a], [, z]) => a.passe !== z.passe ? (a.passe ? 1 : -1) : a.passe ? z.fin.localeCompare(a.fin) : a.fin.localeCompare(z.fin))
+      .map(([nom]) => nom)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billets, aujourdhui])
+  const evenementPasse = useMemo(() => {
+    const m: Record<string, boolean> = {}
+    billets.forEach(b => { if (b.evenements?.nom) m[b.evenements.nom] = estPasse(b) })
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billets, aujourdhui])
+  const statsGroupe = useMemo(() => {
+    const valides = billets.filter(b => b.statut !== 'rembourse')
+    const aVenir = valides.filter(b => !estPasse(b))
+    const passes = valides.filter(b => estPasse(b))
+    const passesSurPlace = passes.filter(b => b.mode_participation !== 'virtuel')
+    return {
+      aVenir: aVenir.length,
+      aVenirSurPlace: aVenir.filter(b => b.mode_participation !== 'virtuel').length,
+      passes: passes.length,
+      passesSurPlace: passesSurPlace.length,
+      passesScannes: passesSurPlace.filter(b => b.statut === 'utilise').length,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billets, aujourdhui])
 
   const totauxParEvenement = useMemo(() => {
-    const totaux: Record<string, { total: number; surPlace: number; virtuel: number }> = {}
+    const totaux: Record<string, { total: number; surPlace: number; virtuel: number; presents: number }> = {}
     billets.filter(b => b.statut !== 'rembourse').forEach(b => {
       const nom = b.evenements?.nom ?? 'Inconnu'
-      if (!totaux[nom]) totaux[nom] = { total: 0, surPlace: 0, virtuel: 0 }
+      if (!totaux[nom]) totaux[nom] = { total: 0, surPlace: 0, virtuel: 0, presents: 0 }
       totaux[nom].total++
       if (b.mode_participation === 'virtuel') totaux[nom].virtuel++
-      else totaux[nom].surPlace++
+      else { totaux[nom].surPlace++; if (b.statut === 'utilise') totaux[nom].presents++ }
     })
     return totaux
   }, [billets])
@@ -595,12 +626,17 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
           <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.pcisGroupe}</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm text-center">
-          <p className="text-2xl font-bold" style={{ color: '#C9A84C' }}>{billets.filter(b => b.statut === 'vendu').length}</p>
-          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.billetsActifs}</p>
+          <p className="text-2xl font-bold" style={{ color: '#2E86C1' }}>{statsGroupe.aVenir}</p>
+          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.evenementsAVenir}</p>
+          <p className="text-xs mt-1" style={{ color: '#999999' }}>{tl.surPlaceVirtuels(statsGroupe.aVenirSurPlace, statsGroupe.aVenir - statsGroupe.aVenirSurPlace)}</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm text-center">
-          <p className="text-2xl font-bold" style={{ color: '#4CAF7D' }}>{billets.filter(b => b.statut === 'utilise').length}</p>
-          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.billetsUtilises}</p>
+          <p className="text-2xl font-bold" style={{ color: '#4CAF7D' }}>{statsGroupe.passes}</p>
+          <p className="text-xs mt-1" style={{ color: '#666666' }}>{tl.evenementsPasses}</p>
+          <p className="text-xs mt-1" style={{ color: '#999999' }}>{tl.surPlaceVirtuels(statsGroupe.passesSurPlace, statsGroupe.passes - statsGroupe.passesSurPlace)}</p>
+          {statsGroupe.passesSurPlace > 0 && (
+            <p className="text-xs" style={{ color: '#999999' }}>{tl.presenceSurPlace(statsGroupe.passesScannes, statsGroupe.passesSurPlace)}</p>
+          )}
         </div>
       </div>
 
@@ -610,11 +646,15 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
           <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#C9A84C' }}>{tl.billetsParEvenement}</p>
           <div className="space-y-2">
             {evenements.map(ev => {
-              const stats = totauxParEvenement[ev] ?? { total: 0, surPlace: 0, virtuel: 0 }
+              const stats = totauxParEvenement[ev] ?? { total: 0, surPlace: 0, virtuel: 0, presents: 0 }
+              const passe = evenementPasse[ev]
               return (
                 <div key={ev}>
                   <div className="flex justify-between items-center mb-1">
-                    <span className="text-sm font-medium" style={{ color: '#1A2535' }}>{ev}</span>
+                    <span className="text-sm font-medium" style={{ color: passe ? '#888888' : '#1A2535' }}>
+                      {ev}
+                      {passe && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: '#EEEEEE', color: '#666666' }}>{tl.passe}</span>}
+                    </span>
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ backgroundColor: '#E3F2FD', color: '#2E86C1' }}>
                       {tl.nbBillets(stats.total)}
                     </span>
@@ -622,8 +662,11 @@ export default function PlatinesEtPlus({ pcis, billets, leadersGroupe, leaderCon
                   <div className="flex gap-3 ml-1">
                     <span className="text-xs" style={{ color: '#4CAF7D' }}>🏛️ {tl.surPlace}{tl.dp}<strong>{stats.surPlace}</strong></span>
                     <span className="text-xs" style={{ color: '#2E86C1' }}>💻 {tl.virtuel}{tl.dp}<strong>{stats.virtuel}</strong></span>
+                    {passe && stats.surPlace > 0 && (
+                      <span className="text-xs" style={{ color: '#666666' }}>✅ {tl.presents(stats.presents, stats.surPlace)}</span>
+                    )}
                   </div>
-                  {villesParEvenement[ev] && (
+                  {villesParEvenement[ev] && !passe && (
                     <div className="mt-2 ml-1 rounded-lg overflow-hidden max-w-sm" style={{ border: '1px solid #E8E4DC' }}>
                       <p className="px-3 py-1.5 text-xs font-medium" style={{ backgroundColor: '#F8F7F4', color: '#666666' }}>🏙️ {tl.previsionsVilles}</p>
                       {villesParEvenement[ev].lignes.map(v => (
