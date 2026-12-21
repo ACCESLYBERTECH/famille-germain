@@ -114,7 +114,7 @@ export default async function Home() {
         <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>Tableau de bord</h1>
         <p className="text-sm mb-8" style={{ color: '#666666' }}>Bonjour {compte?.prenom_1} — voici un aperçu de la plateforme.</p>
 
-        <InterrupteurPlateforme initial={plateformeOuverte} peutChanger={compte?.role === 'admin'} />
+        <InterrupteurPlateforme initial={plateformeOuverte} peutChanger={estAdminOuDeveloppeur(compte?.role)} />
 
         {/* Alerte PCI en attente */}
         {(pciEnAttente ?? 0) > 0 && (

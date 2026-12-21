@@ -50,7 +50,7 @@ export default function InterrupteurPlateforme({ initial, peutChanger }: { initi
             {chargement ? '...' : ouvert ? 'Refermer la plateforme' : 'Ouvrir la plateforme'}
           </button>
         ) : (
-          <span className="text-xs" style={{ color: '#999999' }}>Réservé à l&apos;administrateur</span>
+          <span className="text-xs" style={{ color: '#999999' }}>Réservé à l&apos;administrateur et au développeur</span>
         )}
       </div>
       {confirmer && (
