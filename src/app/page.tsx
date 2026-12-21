@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { estAdminOuDeveloppeur, estDeveloppeur } from '@/lib/acces'
 import { maintenantQuebec } from '@/lib/heureQuebec'
+import { lireReglage, REGLAGE_PLATEFORME } from '@/lib/reglages'
+import InterrupteurPlateforme from './InterrupteurPlateforme'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -84,6 +86,9 @@ export default async function Home() {
     offerts: billetsValides.filter(b => !b.est_sans_frais && Number(b.prix_paye ?? 0) === 0).length,
   }
 
+  // Interrupteur du lancement (plateforme ouverte ou en construction)
+  const plateformeOuverte = await lireReglage(REGLAGE_PLATEFORME)
+
   // Derniers PCI en attente
   const { data: derniersEnAttente } = await supabaseAdmin
     .from('comptes')
@@ -108,6 +113,8 @@ export default async function Home() {
 
         <h1 className="text-2xl font-bold mb-1" style={{ color: '#1A2535' }}>Tableau de bord</h1>
         <p className="text-sm mb-8" style={{ color: '#666666' }}>Bonjour {compte?.prenom_1} — voici un aperçu de la plateforme.</p>
+
+        <InterrupteurPlateforme initial={plateformeOuverte} peutChanger={compte?.role === 'admin'} />
 
         {/* Alerte PCI en attente */}
         {(pciEnAttente ?? 0) > 0 && (
@@ -265,4 +272,4 @@ export default async function Home() {
       </div>
     </div>
   )
-}
+}

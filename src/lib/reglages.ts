@@ -2,6 +2,8 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 
 // Interrupteurs du site, ouverts ou fermés par l'admin (table « reglages »)
 export const REGLAGE_CO_PCI = 'leaders_modifient_co_pci'
+// Plateforme ouverte au public (fin du mode « en construction »). Absent = fermée.
+export const REGLAGE_PLATEFORME = 'plateforme_ouverte'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,

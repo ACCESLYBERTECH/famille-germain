@@ -67,6 +67,7 @@ export const en: Dictionnaire = {
     creerCompte: 'Create an account',
     enConstruction: 'CURRENTLY UNDER CONSTRUCTION – LAUNCHING DURING 2027',
     inscriptionFermee: 'UNDER CONSTRUCTION – Registration is not open yet.',
+    mdpFerme: 'UNDER CONSTRUCTION – Password reset will open at launch.',
     erreurIdentifiants: 'Incorrect username or password.',
     identifiantIntrouvable: 'Username not found.',
     identifiantRequis: 'Username required',

@@ -64,6 +64,7 @@ export const fr = {
     creerCompte: 'Créer un compte',
     enConstruction: 'PRÉSENTEMENT EN CONSTRUCTION – LANCEMENT EN COURS D\'ANNÉE 2027',
     inscriptionFermee: 'EN CONSTRUCTION – Les inscriptions ne sont pas encore ouvertes.',
+    mdpFerme: 'EN CONSTRUCTION – La réinitialisation du mot de passe ouvrira au lancement.',
     erreurIdentifiants: 'Identifiant ou mot de passe incorrect.',
     identifiantIntrouvable: 'Identifiant introuvable.',
     identifiantRequis: 'Identifiant requis',

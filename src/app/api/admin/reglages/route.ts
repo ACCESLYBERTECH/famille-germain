@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
-import { REGLAGE_CO_PCI } from '@/lib/reglages'
+import { REGLAGE_CO_PCI, REGLAGE_PLATEFORME } from '@/lib/reglages'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -9,7 +9,7 @@ const supabaseAdmin = createAdminClient(
 )
 
 // Seuls ces interrupteurs peuvent être changés
-const CLES_PERMISES = [REGLAGE_CO_PCI]
+const CLES_PERMISES = [REGLAGE_CO_PCI, REGLAGE_PLATEFORME]
 
 // Ouvrir ou fermer un interrupteur du site (admin seulement)
 export async function POST(request: Request) {
@@ -31,6 +31,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, valeur })
   } catch (e) {
     console.error('Erreur réglage :', e)
-    return NextResponse.json({ error: 'Erreur lors de la sauvegarde. Le script sql/co-pci-leaders.sql a-t-il été lancé?' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur lors de la sauvegarde. Les scripts sql/co-pci-leaders.sql et sql/plateforme-ouverte.sql ont-ils été lancés?' }, { status: 500 })
   }
 }

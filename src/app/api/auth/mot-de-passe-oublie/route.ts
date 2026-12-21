@@ -3,6 +3,7 @@ import { langueCookie } from '@/i18n/serveur'
 import { estLangue } from '@/i18n'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { envoyerReinitialisationMotDePasse } from '@/lib/email'
+import { lireReglage, REGLAGE_PLATEFORME } from '@/lib/reglages'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -26,6 +27,9 @@ function adresseSite(request: Request): string {
 export async function POST(request: Request) {
   const reponse = NextResponse.json({ success: true })
   try {
+    // Plateforme fermée (mode « en construction ») : « Mot de passe oublié » est désactivé pour tout le monde
+    if (!(await lireReglage(REGLAGE_PLATEFORME))) return reponse
+
     const { courriel } = await request.json()
     const email = String(courriel ?? '').trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
