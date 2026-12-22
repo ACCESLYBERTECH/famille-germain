@@ -57,9 +57,9 @@ Red   : #E57373
 - `en_attente` — inscription pas encore traitée
 - `actif` — compte normal
 - `inactif` — retiré des listes actives ; **billets, banquets et historique conservés**. Peut se connecter et voir « Mes billets », ne peut plus acheter. Leader inactif = plus d'accès à Platines et plus
-- `refuse` — inscription refusée (bouton Refuser)
+- `refuse` — inscription refusée (bouton Refuser, avec confirmation). Invisible dans les onglets ; la personne ne peut ni se connecter ni se réinscrire tant que la demande existe → section **« PCI refusés »** au bas de Gestion PCI : Approuver ou **Effacer la demande** (compte + accès de connexion, `/api/admin/effacer-demande`, seulement si statut `refuse`)
 - Contrainte SQL `comptes_statut_check`
-- **Ne jamais effacer un PCI** : on le rend Inactif (historique des ventes avec les noms)
+- **Ne jamais effacer un PCI** : on le rend Inactif (historique des ventes avec les noms). Seule exception : une demande refusée (ou un compte de test passé en `refuse`), effacée avec le bouton — jamais par un DELETE SQL (l'accès de connexion resterait orphelin)
 
 ---
 
@@ -306,7 +306,8 @@ sql/                                    — Scripts SQL exécutés dans Supabase
 - Bouton alerte orange cliquable si orphelins existent
 - Modal modification complet
 - **Ajout manuel de PCI** avec mot de passe temporaire + email bienvenue
-- Approbation/refus des PCI en attente (refus → statut `refuse`)
+- Approbation/refus des PCI en attente (refus → statut `refuse`, confirmation demandée)
+- **Section « PCI refusés »** (repliée, au bas de la page) : Approuver ou Effacer la demande (21 déc. 2026, SQL `sql/droit-effacer-demandes.sql` = `GRANT DELETE ON public.comptes TO service_role`)
 - **Onglet PCI inactifs** + choix ● Actif ○ Inactif dans la fenêtre Modifier
 - Photo leader (bucket `leaders-photos`)
 - **Visibilité leader : Régulier / Invisible** (caché du dropdown inscription et du carrousel)
@@ -549,6 +550,11 @@ sql/                                    — Scripts SQL exécutés dans Supabase
   `GRANT ALL ON TABLE ... TO service_role;` + `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ... TO authenticated;`
 - Après un `ALTER TABLE` : si « Could not find the column ... in the schema cache » → `NOTIFY pgrst, 'reload schema';`
 - L'éditeur SQL de Supabase n'affiche que le résultat de la **dernière** requête
+- **Plus de 1000 lignes (depuis l'import du 21 déc. 2026 : ~1090 comptes)** : Supabase ne renvoie jamais plus de « Max rows » lignes par demande, **sans erreur** (la liste est simplement coupée). Réglage Supabase → Project Settings → Data API → **Max rows = 10000** (filet de sécurité, ne pas remettre à 1000). Dans le code, toute liste qui peut grandir passe par `src/lib/paquets.ts` :
+  - `toutesLesLignes(() => requête)` : relit 1000 lignes à la fois ; la requête doit finir par un tri sur une colonne unique (`.order('id')`), sinon des lignes sont sautées ou doublées
+  - `parLots(ids, lot => requête .in(..., lot))` : un `.in()` avec des centaines d'identifiants fait une adresse trop longue → paquets de 300
+  - `idsDuGroupe(supabaseAdmin, leaderId)` : tout le groupe d'un leader (`get_groupe_ids`) sans limite — à utiliser au lieu d'appeler la RPC directement
+  - Les comptes (`count: 'exact', head: true`) ne sont pas touchés par la limite
 
 ### Next.js / TypeScript
 - **Pas de `admin/layout.tsx`** — double navbar
@@ -696,6 +702,8 @@ Domaine, DNS (courriels protégés), `NEXT_PUBLIC_APP_URL`, Supabase URL Configu
 - **Ville prévue SUR PLACE** (2 déc. 2026, SQL `sql/ville-prevue.sql`) : à l'achat, si l'événement a 2 villes ou plus et que la personne choisit SUR PLACE, elle choisit sa ville (obligatoire, une par personne). Colonne `billets.ville_prevue_id` (prévision seulement — le billet reste valide dans toutes les villes ; le décompte réel = le scan). Admin › Billets : tableau Prévus / Scannés par ville ; BILLETS PLATINES : prévisions par ville de son groupe + ville sur chaque billet, CSV et rapport PDF ; Mes billets : « Ville prévue ». Billets offerts et anciens billets : « Non précisée »
 - **Œil 👁 pour afficher le mot de passe** (connexion, inscription, réinitialisation, portiers) — `src/components/ChampMotDePasse.tsx`
 - **Co-PCI par les leaders** (interrupteur admin `reglages.leaders_modifient_co_pci` + trace `co_pci_modifie_par/le`) ; **Offrir un billet** : leaders, co-PCI, recherche # Amway, anti-doublon, sans les conférences sans billet
+- **Importation complète des PCI (21 déc. 2026)** : liste Amway « Germain Group - Backup Liste PCI complete » nettoyée (noms remis Prénom Nom, accents « ? » corrigés, villes coupées à 20 lettres complétées, leaders exclus) → **1070 PCI** (après retrait de 2 comptes de test) + 18 leaders. Chaque PCI relié à son leader **par numéro** (Claude Germain = #2425954, Alex Lamontagne = #5755526), tous avec consentement, période sans frais = date Amway → +1 an exactement (`periode_sf_debut` / `periode_sf_fin`, la plupart expirées ; sans date Amway = pas de sans frais). Script `scripts/import-pci.mjs` (colonnes « Début sans frais » / « Fin sans frais », lit les comptes par paquets). Fichiers Excel (données personnelles) dans `D:\MONTAGE\SITEWEB-GERMAIN-YAGER\`, **jamais dans le projet**
+- **Lecture par paquets** partout où une liste peut dépasser 1000 (Gestion PCI, Admin Billets, banquets, rapports Excel/PDF, destinataires Marketing, Platines et plus, reconnaissances, accès Leadership, groupes) — `src/lib/paquets.ts`
 
 ---
 
