@@ -113,12 +113,8 @@ export async function creerBilletsDuPaiement(intent: Stripe.PaymentIntent, optio
     } catch (e) {
       console.error('Courriel de confirmation non envoyé:', e)
     }
-    // Même avis qu'avant à l'admin (route existante)
-    await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/emails/notification-admin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'nouveau_billet', prenomPCI: compte.prenom_1, nomPCI: compte.nom_1, evenement: evenement.nom, ville: '' }),
-    }).catch(() => {})
+    // Pas d'avis « nouveau billet » à l'admin (décision de Mario, 21 déc. 2026) :
+    // les ventes sont visibles en temps réel dans le tableau de bord et Admin › Billets
   }
 
   return { ok: true as const, noms, modes, villesPrevues }

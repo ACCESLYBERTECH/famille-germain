@@ -113,21 +113,6 @@ export async function envoyerNotificationAdminNouveauPCI(prenomPCI: string, nomP
   })
 }
 
-export async function envoyerNotificationAdminNouveauBillet(prenomPCI: string, nomPCI: string, evenement: string, ville: string) {
-  await resend.emails.send({
-    from: FROM,
-    to: ADMIN,
-    subject: `Nouveau billet acheté – ${prenomPCI} ${nomPCI}`,
-    react: NotificationAdmin({
-      type: 'nouveau_billet',
-      prenomPCI,
-      nomPCI,
-      details: `Événement : ${evenement} – ${ville}`,
-      lienDashboard: `${APP_URL}/admin/billets`,
-    }),
-  })
-}
-
 export async function envoyerConfirmationRemboursement(params: {
   prenom: string
   nom: string
