@@ -32,6 +32,13 @@ export async function POST(request: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ erreur: te.nonAutorise }, { status: 401 })
 
+    // Sécurité : sur le vrai site, le compte Stripe Banquet doit être en mode réel.
+    // Tant qu'il a une clé de TEST, on refuse l'achat (sinon : banquet « payé » avec de l'argent fictif).
+    // À activer avant le premier événement avec banquet (avril/mai 2027) — voir PROJET.md
+    if (process.env.VERCEL_ENV === 'production' && (process.env.STRIPE_BANQUET_SECRET_KEY ?? '').startsWith('sk_test_')) {
+      return NextResponse.json({ erreur: te.banquetPasEncoreOuvert }, { status: 503 })
+    }
+
     const { banquet_id, billet_id, allergies } = await request.json()
 
     const { data: banquet } = await supabaseAdmin
@@ -94,4 +101,4 @@ export async function POST(request: NextRequest) {
     console.error('Stripe banquet error:', error)
     return NextResponse.json({ erreur: te.serveur }, { status: 500 })
   }
-}
+}

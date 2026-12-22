@@ -4,11 +4,10 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import Stripe from 'stripe'
 import { formaterAllergies } from '@/lib/allergies'
+import { creerBanquetDuPaiement } from '@/lib/billetsStripe'
 import { getLangue } from '@/i18n/serveur'
 import { dict, texteLangue } from '@/i18n'
-import { dateLongue, formatArgent } from '@/i18n/format'
-import { envoyerConfirmationBillet } from '@/lib/email'
-import { genererFacture } from '@/lib/facturePDF'
+import { formatArgent } from '@/i18n/format'
 
 const stripeBanquet = new Stripe(process.env.STRIPE_BANQUET_SECRET_KEY!)
 
@@ -55,13 +54,9 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
     .eq('id', billet_id)
     .single()
 
-  const { data: banquetExistant } = await supabaseAdmin
-    .from('billets_banquets')
-    .select('id')
-    .eq('stripe_payment_intent_id', payment_intent)
-    .single()
-
   const meta = intent.metadata ?? {}
+  // Le paiement doit appartenir à la personne connectée
+  if (meta.compte_id && meta.compte_id !== user.id) redirect('/evenements')
   const prixBase = parseFloat(meta.prix_base ?? '0')
   const tps = parseFloat(meta.tps ?? '0')
   const tvq = parseFloat(meta.tvq ?? '0')
@@ -69,46 +64,8 @@ export default async function ConfirmationBanquetPage({ searchParams }: Props) {
   const prixTotal = parseFloat(meta.prix_total ?? '0')
   const allergiesMeta = meta.allergies || null
 
-  if (!banquetExistant) {
-    const token = crypto.randomUUID()
-    const { data: banquetCree } = await supabaseAdmin.from('billets_banquets').insert({
-      billet_id,
-      banquet_id,
-      compte_id: user.id,
-      nom_pci: billet?.nom_pci ?? '',
-      prix_paye: prixBase,
-      tps,
-      tvq,
-      frais_stripe: fraisStripe,
-      prix_total: prixTotal,
-      allergies: allergiesMeta,
-      stripe_payment_intent_id: payment_intent,
-      qr_code_token: token,
-      statut: 'vendu',
-    }).select('id').single()
-
-    // Courriel de confirmation avec la facture PDF jointe
-    if (compte?.courriel && banquetCree?.id) {
-      try {
-        const langueAchat = await getLangue()
-        const f = await genererFacture('banquet', banquetCree.id, user.id, langueAchat)
-        await envoyerConfirmationBillet({
-          prenom: compte.prenom_1,
-          nom: compte.nom_1,
-          email: compte.courriel,
-          evenement: `${texteLangue(langueAchat, banquet?.nom, banquet?.nom_en) || 'Banquet'} — ${texteLangue(langueAchat, banquet?.evenement?.nom, banquet?.evenement?.nom_en)}`,
-          ville: '',
-          date: banquet?.evenement?.date_debut ? dateLongue(banquet.evenement.date_debut.split('T')[0], langueAchat) : '',
-          langue: langueAchat,
-          prix: prixTotal.toFixed(2),
-          typeAchat: 'banquet',
-          factures: 'erreur' in f ? [] : [{ nomFichier: f.nomFichier, pdf: f.pdf }],
-        })
-      } catch (e) {
-        console.error('Courriel confirmation banquet:', e)
-      }
-    }
-  }
+  // Création du banquet (même logique que le webhook Stripe ; le premier arrivé le crée, sans doublon)
+  await creerBanquetDuPaiement(intent, { langue: await getLangue() })
 
   const langue = await getLangue()
   const t = dict(langue)

@@ -336,6 +336,7 @@ export const fr = {
     billetInvalide: 'Billet invalide',
     banquetDejaAchete: 'Banquet déjà acheté pour ce billet',
     villeRequise: 'Veuillez choisir la ville prévue pour chaque personne qui assiste sur place.',
+    banquetPasEncoreOuvert: 'La vente des banquets n’est pas encore ouverte. Veuillez communiquer avec l’administration.',
   },
   allergies: {
     aucune: 'Aucune',

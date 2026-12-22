@@ -342,6 +342,7 @@ export const en: Dictionnaire = {
     billetInvalide: 'Invalid ticket',
     banquetDejaAchete: 'Banquet already purchased for this ticket',
     villeRequise: 'Please choose the planned city for each person attending on site.',
+    banquetPasEncoreOuvert: 'Banquet sales are not open yet. Please contact the administration.',
   },
   allergies: {
     aucune: 'None',

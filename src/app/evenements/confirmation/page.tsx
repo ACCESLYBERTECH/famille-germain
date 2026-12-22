@@ -2,13 +2,11 @@ import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import Stripe from 'stripe'
-import { envoyerConfirmationBillet } from '@/lib/email'
-import { genererFacture } from '@/lib/facturePDF'
 import { formaterAllergies } from '@/lib/allergies'
+import { creerBilletsDuPaiement } from '@/lib/billetsStripe'
 import { getLangue } from '@/i18n/serveur'
 import { dict, texteLangue } from '@/i18n'
 import { dateLongue, formatArgent } from '@/i18n/format'
-import { villesPrevuesValides } from '@/lib/villePrevue'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 
@@ -47,6 +45,8 @@ export default async function ConfirmationPage({ searchParams }: Props) {
     .single()
 
   const meta = intent.metadata ?? {}
+  // Le paiement doit appartenir à la personne connectée
+  if (meta.compte_id && meta.compte_id !== user.id) redirect('/evenements')
   const prixBase = parseFloat(meta.prix_base ?? '0')
   const tpsMeta = parseFloat(meta.tps ?? '0')
   const tvqMeta = parseFloat(meta.tvq ?? '0')
@@ -54,100 +54,24 @@ export default async function ConfirmationPage({ searchParams }: Props) {
   const prixTotalMeta = parseFloat(meta.prix_total ?? '0')
   const allergiesMeta = meta.allergies || null
 
-  // Modes depuis les searchParams (plus fiable que les metadata pour les caractères spéciaux)
-  let modesParticipation: Record<string, string> = {}
-  if (modes) {
-    try { modesParticipation = JSON.parse(decodeURIComponent(modes)) } catch { modesParticipation = {} }
-  } else if (meta.modes_participation) {
-    try { modesParticipation = JSON.parse(meta.modes_participation) } catch { modesParticipation = {} }
-  }
+  // Création des billets (même logique que le webhook Stripe ; le premier arrivé les crée, sans doublon)
+  const resultat = await creerBilletsDuPaiement(intent, { langue: await getLangue() })
 
-  let nomsListe: string[] = []
-  if (noms) {
+  // Affichage : noms et modes du paiement, sinon ceux de l'adresse
+  let modesParticipation: Record<string, string> = resultat.modes
+  if (Object.keys(modesParticipation).length === 0 && modes) {
+    try { modesParticipation = JSON.parse(decodeURIComponent(modes)) } catch { modesParticipation = {} }
+  }
+  let nomsListe: string[] = resultat.noms
+  if (nomsListe.length === 0 && noms) {
     try { nomsListe = JSON.parse(decodeURIComponent(noms)) } catch { nomsListe = [] }
   }
   if (nomsListe.length === 0 && nom_pci) {
     nomsListe = [decodeURIComponent(nom_pci)]
   }
-
-  // Ville prévue SUR PLACE : choisie à l'achat, enregistrée dans les metadata Stripe (revalidée ici)
-  let villesBrut: unknown = {}
-  try { villesBrut = meta.villes_prevues ? JSON.parse(meta.villes_prevues) : {} } catch { villesBrut = {} }
-  const { villes: villesPrevues } = await villesPrevuesValides(supabase, evenement_id, nomsListe, villesBrut, modesParticipation)
+  const villesPrevues = resultat.villesPrevues
   const nomVille = (nom: string) => (evenement?.villes ?? []).find((v: { id: string }) => v.id === villesPrevues[nom])?.nom_ville ?? ''
-
-  const { data: billetsExistants } = await supabase
-    .from('billets')
-    .select('id, nom_pci')
-    .eq('stripe_payment_intent_id', payment_intent)
-
-  const nomsDejaCrees = (billetsExistants ?? []).map((b: { nom_pci: string }) => b.nom_pci)
   const quantite = nomsListe.length || 1
-  const idsBilletsCrees: string[] = []
-
-  for (const nom of nomsListe) {
-    if (nomsDejaCrees.includes(nom)) continue
-
-    const token = crypto.randomUUID()
-    const modeNom = modesParticipation[nom] ?? 'sur_place'
-
-    const { data: billetCree } = await supabase.from('billets').insert({
-      evenement_id,
-      compte_id: user.id,
-      nom_pci: nom,
-      leader_id: compte?.leader_id ?? null,
-      est_sans_frais: false,
-      prix_paye: prixBase,
-      tps: Math.round((tpsMeta / quantite) * 100) / 100,
-      tvq: Math.round((tvqMeta / quantite) * 100) / 100,
-      frais_stripe: Math.round((fraisStripeMeta / quantite) * 100) / 100,
-      prix_total: Math.round((prixTotalMeta / quantite) * 100) / 100,
-      allergies: allergiesMeta,
-      mode_participation: modeNom,
-      ville_prevue_id: villesPrevues[nom] ?? null,
-      stripe_payment_intent_id: payment_intent,
-      qr_code_token: token,
-      statut: 'vendu',
-    }).select('id').single()
-    if (billetCree?.id) idsBilletsCrees.push(billetCree.id)
-  }
-
-  if (compte?.courriel && evenement && nomsDejaCrees.length === 0) {
-    // Les factures PDF sont jointes au courriel (si une facture échoue, le courriel part quand même)
-    const factures: { nomFichier: string; pdf: Buffer }[] = []
-    // Un seul achat = une seule facture (une ligne par billet)
-    if (idsBilletsCrees.length > 0) {
-      try {
-        const f = await genererFacture('billet', idsBilletsCrees[0], user.id, await getLangue())
-        if (!('erreur' in f)) factures.push({ nomFichier: f.nomFichier, pdf: f.pdf })
-      } catch (e) {
-        console.error('Facture PDF non jointe:', e)
-      }
-    }
-    await envoyerConfirmationBillet({
-      factures,
-      prenom: compte.prenom_1,
-      nom: compte.nom_1,
-      email: compte.courriel,
-      evenement: texteLangue(await getLangue(), evenement.nom, evenement.nom_en),
-      ville: '',
-      date: dateLongue(evenement.date_debut.split('T')[0], await getLangue()),
-      prix: prixTotalMeta.toFixed(2),
-      langue: await getLangue(),
-    })
-
-    await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/emails/notification-admin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'nouveau_billet',
-        prenomPCI: compte?.prenom_1,
-        nomPCI: compte?.nom_1,
-        evenement: evenement?.nom,
-        ville: '',
-      }),
-    })
-  }
 
   const sousTotalAffiche = prixBase * quantite
   const totalAffiche = prixTotalMeta || intent.amount / 100
