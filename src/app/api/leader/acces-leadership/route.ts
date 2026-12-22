@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { idsDuGroupe, parLots } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -33,23 +34,24 @@ export async function POST(request: Request) {
 
     // Chaque PCI doit faire partie de l'organisation du leader (tous les niveaux en dessous)
     if (!estAdmin) {
-      const { data: groupeIds } = await supabaseAdmin.rpc('get_groupe_ids', { leader_uuid: user.id })
-      const permis = new Set((groupeIds ?? []).map((r: { compte_id: string }) => r.compte_id))
+      const permis = new Set(await idsDuGroupe(supabaseAdmin, user.id))
       if (ids.some(i => !permis.has(i))) {
         return NextResponse.json({ error: te.horsOrganisation }, { status: 403 })
       }
     }
 
-    const { data: cibles, error: erreurCibles } = await supabaseAdmin
-      .from('comptes').select('id').in('id', ids).eq('role', 'pci')
+    const { data: cibles, error: erreurCibles } = await parLots<{ id: string }>(ids, lot => supabaseAdmin
+      .from('comptes').select('id').in('id', lot).eq('role', 'pci').order('id'))
     if (erreurCibles) return NextResponse.json({ error: erreurCibles.message }, { status: 500 })
     const idsPci = (cibles ?? []).map(c => c.id)
     if (idsPci.length === 0) {
       return NextResponse.json({ error: te.leadersDejaAcces }, { status: 400 })
     }
 
-    const { error } = await supabaseAdmin.from('comptes').update({ acces_leadership: acces }).in('id', idsPci)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    for (let i = 0; i < idsPci.length; i += 300) {
+      const { error } = await supabaseAdmin.from('comptes').update({ acces_leadership: acces }).in('id', idsPci.slice(i, i + 300))
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
 
     return NextResponse.json({ success: true, nombre: idsPci.length, ids: idsPci, acces })
   } catch (error: any) {

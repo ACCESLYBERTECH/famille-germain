@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import NonAccessibleDeveloppeur from '@/components/NonAccessibleDeveloppeur'
 import GestionBillets from './GestionBillets'
+import { toutesLesLignes } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,10 +26,12 @@ export default async function AdminBilletsPage() {
   if (compte?.role === 'developpeur') return <NonAccessibleDeveloppeur prenom={compte.prenom_1 ?? ''} titre="Gestion des billets" />
   if (compte?.role !== 'admin') redirect('/')
 
-  const { data: billets } = await supabaseAdmin
+  // Par paquets de 1000 : il y aura vite plus de 1000 billets
+  const { data: billets } = await toutesLesLignes(() => supabaseAdmin
     .from('billets')
     .select('*, evenements(nom, date_debut, a_banquet, villes:evenement_villes(id, nom_ville, ordre)), ville_prevue:evenement_villes!billets_ville_prevue_id_fkey(nom_ville), comptes!billets_compte_id_fkey(prenom_1, nom_1, courriel, numero_amway, leader_id, groupe), mode_participation')
     .order('created_at', { ascending: false })
+    .order('id'))
 
   const { data: evenements } = await supabaseAdmin
     .from('evenements')
@@ -36,13 +39,14 @@ export default async function AdminBilletsPage() {
     .eq('statut', 'actif')
     .order('date_debut', { ascending: true })
 
-  const { data: pcis } = await supabaseAdmin
+  const { data: pcis } = await toutesLesLignes(() => supabaseAdmin
     .from('comptes')
     .select('id, prenom_1, nom_1, prenom_2, nom_2, courriel, role, numero_amway, ville')
     // Un billet peut être offert à un PCI ou à un leader
     .in('role', ['pci', 'leader'])
     .eq('statut', 'actif')
     .order('nom_1', { ascending: true })
+    .order('id'))
 
   const { data: leaders } = await supabaseAdmin
     .from('comptes')
@@ -52,10 +56,11 @@ export default async function AdminBilletsPage() {
     .order('nom_1', { ascending: true })
 
   // Charger tous les banquets achetés
-  const { data: banquetsAchetes } = await supabaseAdmin
+  const { data: banquetsAchetes } = await toutesLesLignes(() => supabaseAdmin
     .from('billets_banquets')
-    .select('billet_id, banquet_id, nom_pci')
+    .select('id, billet_id, banquet_id, nom_pci')
     .neq('statut', 'rembourse')
+    .order('id'))
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F3EE' }}>

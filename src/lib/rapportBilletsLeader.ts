@@ -6,6 +6,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { LOGO_YAGER_CLAIR, LOGO_YAGER_CLAIR_RATIO, LOGO_GERMAIN_CLAIR, LOGO_GERMAIN_CLAIR_RATIO } from '@/lib/logoFacture'
 import { libelleFiltreGroupe, SANS_GROUPE } from '@/lib/groupes'
 import { dict, type Langue } from '@/i18n'
+import { idsDuGroupe, parLots } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -59,8 +60,7 @@ export async function chargerRapportBilletsLeader(userId: string, estAdmin: bool
   const { data: moi } = await supabaseAdmin.from('comptes').select('prenom_1, nom_1').eq('id', userId).single()
 
   // Son groupe : lui-même + tous les membres sous lui
-  const { data: groupeIds } = await supabaseAdmin.rpc('get_groupe_ids', { leader_uuid: userId })
-  const idsGroupe = new Set<string>([userId, ...(groupeIds ?? []).map((r: { compte_id: string }) => r.compte_id)])
+  const idsGroupe = new Set<string>([userId, ...(await idsDuGroupe(supabaseAdmin, userId))])
 
   // Lecture par paquets (beaucoup de billets possibles)
   const billets: any[] = []
@@ -85,8 +85,8 @@ export async function chargerRapportBilletsLeader(userId: string, estAdmin: bool
   const nomLeader = (id: string | null) => nomComplet((leaders ?? []).find((l: any) => l.id === id))
 
   // Banquets achetés
-  const { data: banquets } = await supabaseAdmin
-    .from('billets_banquets').select('billet_id').in('billet_id', ordonnes.map(b => b.id)).neq('statut', 'rembourse')
+  const { data: banquets } = await parLots(ordonnes.map(b => b.id), lot => supabaseAdmin
+    .from('billets_banquets').select('billet_id, id').in('billet_id', lot).neq('statut', 'rembourse').order('id'))
   const avecBanquet = new Set((banquets ?? []).map((b: any) => b.billet_id))
 
   const statutTexte = (s: string) => s === 'vendu' ? tl.statutVendu : s === 'utilise' ? tl.statutUtilise : s === 'rembourse' ? tl.statutRembourse : s

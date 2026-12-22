@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getT } from '@/i18n/serveur'
 import { supabaseAdmin, verifierAcces, entreesDesLeadersDuHaut } from '@/lib/reconnaissancesServeur'
 import { LONGUEURS, trouverDoublon, cleNumero } from '@/lib/reconnaissances'
+import { idsDuGroupe, parLots } from '@/lib/paquets'
 
 const texte = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '')
 
@@ -30,10 +31,8 @@ export async function POST(request: Request) {
     }
 
     // Le groupe du leader (lui-même + ses PCI + ses leaders en dessous)
-    const { data: groupe } = acces.estAdmin
-      ? { data: [] as { compte_id: string }[] }
-      : await supabaseAdmin.rpc('get_groupe_ids', { leader_uuid: acces.userId })
-    const idsGroupe = new Set<string>([acces.userId, ...(groupe ?? []).map((r: { compte_id: string }) => r.compte_id)])
+    const groupe = acces.estAdmin ? [] : await idsDuGroupe(supabaseAdmin, acces.userId)
+    const idsGroupe = new Set<string>([acces.userId, ...groupe])
 
     // Le PCI choisi dans la liste doit faire partie de son groupe (sinon on garde seulement ce qui est écrit)
     let compteId: string | null = typeof corps.compte_id === 'string' ? corps.compte_id : null
@@ -56,7 +55,7 @@ export async function POST(request: Request) {
       .select('id, compte_id, numero_amway, nom, leader_id')
       .eq('evenement_id', acces.evenement.id)
     if (!acces.estAdmin) {
-      const { data: leadersGroupe } = await supabaseAdmin.from('comptes').select('id').in('id', Array.from(idsGroupe)).eq('role', 'leader')
+      const { data: leadersGroupe } = await parLots<{ id: string }>(Array.from(idsGroupe), lot => supabaseAdmin.from('comptes').select('id').in('id', lot).eq('role', 'leader').order('id'))
       requete = requete.in('leader_id', [acces.userId, ...(leadersGroupe ?? []).map(l => l.id)])
     }
     const { data: existantes } = await requete
@@ -64,7 +63,7 @@ export async function POST(request: Request) {
 
     // Un leader au-dessus l'a-t-il déjà inscrite ? (seulement pour une personne de son équipe)
     if (!doublon && !acces.estAdmin) {
-      const { data: equipe } = await supabaseAdmin.from('comptes').select('id, numero_amway').in('id', Array.from(idsGroupe))
+      const { data: equipe } = await parLots<{ id: string; numero_amway: string | null }>(Array.from(idsGroupe), lot => supabaseAdmin.from('comptes').select('id, numero_amway').in('id', lot).order('id'))
       const duHaut = await entreesDesLeadersDuHaut(acces.userId, [acces.evenement.id], equipe ?? [])
       const doublonHaut = trouverDoublon(duHaut, { compte_id: compteId, numero_amway: numero })
       if (doublonHaut) {

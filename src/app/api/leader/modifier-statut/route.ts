@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { idsDuGroupe } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -35,9 +36,7 @@ export async function POST(request: Request) {
 
     // Le PCI doit faire partie du groupe du leader
     if (compte?.role === 'leader') {
-      const { data: groupeIds } = await supabaseAdmin
-        .rpc('get_groupe_ids', { leader_uuid: user.id })
-      const ids = (groupeIds ?? []).map((r: { compte_id: string }) => r.compte_id)
+      const ids = await idsDuGroupe(supabaseAdmin, user.id)
       if (!ids.includes(id)) {
         return NextResponse.json({ error: te.nonAutorise }, { status: 401 })
       }

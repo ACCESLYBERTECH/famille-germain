@@ -19,6 +19,8 @@
 // - Leader : relié dès l'import avec « No PCI de son leader », sinon par le nom de « Leader (fichier) »
 //   (sans accents ni majuscules, titulaire ou co-PCI d'un compte leader du site). Leader introuvable → sauté.
 //   Ex. : node scripts/import-pci.mjs "D:\MONTAGE\SITEWEB-GERMAIN-YAGER\Verification-Import-PCI-1.xlsx" --essai
+// - Période sans frais : colonnes « Début sans frais » et « Fin sans frais » (si présentes)
+//   Ex. : node scripts/import-pci.mjs "D:\MONTAGE\SITEWEB-GERMAIN-YAGER\Verification-Import-PCI-Complete.xlsx" --essai
 // ============================================================
 import fs from 'node:fs'
 import path from 'node:path'
@@ -56,6 +58,7 @@ const COLONNES = {
   leader: 'No PCI de son leader',
   leaderAncien: 'No PCI de son leader (à remplir plus tard)',
   leaderNom: 'Leader (fichier)',
+  debut_sf: 'Début sans frais', fin_sf: 'Fin sans frais',
 }
 const wb = XLSX.readFile(fichier, { cellDates: true })
 const feuille = wb.Sheets['Prêt à importer']
@@ -83,12 +86,22 @@ const lignes = brutes.map((r, i) => ({
   role: (texte(r[COLONNES.role]) ?? 'pci').toLowerCase() === 'leader' ? 'leader' : 'pci',
   leader: numero(r[COLONNES.leader] ?? r[COLONNES.leaderAncien]),
   leaderNom: texte(r[COLONNES.leaderNom]),
+  periode_sf_debut: dateISO(r[COLONNES.debut_sf]),
+  periode_sf_fin: dateISO(r[COLONNES.fin_sf]),
 })).filter(l => l.numero || l.courriel)
 
 console.log(`\n📄 ${lignes.length} ligne(s) lue(s) dans « Prêt à importer »  —  ${ESSAI ? '🧪 MODE ESSAI (rien ne sera créé)' : '🚀 IMPORT RÉEL'}\n`)
 
 // Comptes déjà dans le site
-const { data: existants, error: errExistants } = await supabase.from('comptes').select('id, courriel, numero_amway, prenom_1, nom_1, prenom_2, nom_2, role, leader_id')
+// Tous les comptes, 1000 à la fois (Supabase n'en renvoie jamais plus par demande)
+const existants = []
+let errExistants = null
+for (let debut = 0; ; debut += 1000) {
+  const { data, error } = await supabase.from('comptes').select('id, courriel, numero_amway, prenom_1, nom_1, prenom_2, nom_2, role, leader_id').order('id').range(debut, debut + 999)
+  if (error) { errExistants = error; break }
+  existants.push(...data)
+  if (data.length < 1000) break
+}
 if (errExistants) { console.error('❌ Lecture des comptes :', errExistants.message); process.exit(1) }
 const parCourriel = new Map(existants.map(c => [String(c.courriel ?? '').toLowerCase(), c]))
 const parNumero = new Map(existants.filter(c => c.numero_amway).map(c => [String(c.numero_amway).replace(/[\s-]/g, '').toUpperCase(), c]))
@@ -165,6 +178,7 @@ for (const l of lignes) {
     courriel: l.courriel, telephone: l.telephone,
     adresse: l.adresse, ville: l.ville, province: l.province, code_postal: l.code_postal, pays: l.pays,
     numero_amway: l.numero, date_inscription_amway: l.date_inscription_amway,
+    periode_sf_debut: l.periode_sf_debut, periode_sf_fin: l.periode_sf_fin,
     role: l.role, leader_id: l.leaderTrouve?.id ?? null, statut: 'actif',
     consentement_communications: true, // toutes les importations : AVEC consentement (décision de Mario)
   })
@@ -178,7 +192,7 @@ for (const l of lignes) {
 }
 
 console.log(`${ESSAI ? '🧪 Seraient créés' : '✅ Créés'} (${crees.length}) :`)
-for (const c of crees) console.log(`   • ${c.nom}${c.prenom_2 ? ` & ${c.prenom_2} ${c.nom_2 ?? ''}` : ''}  #${c.numero}  ${c.courriel}  [${c.role}, consentement ✓]${c.leaderTrouve ? `  → leader : ${c.leaderTrouve.prenom_1} ${c.leaderTrouve.nom_1}` : '  → aucun leader'}`)
+for (const c of crees) console.log(`   • ${c.nom}${c.prenom_2 ? ` & ${c.prenom_2} ${c.nom_2 ?? ''}` : ''}  #${c.numero}  ${c.courriel}  [${c.role}, consentement ✓${c.periode_sf_fin ? `, sans frais jusqu'au ${c.periode_sf_fin}` : ''}]${c.leaderTrouve ? `  → leader : ${c.leaderTrouve.prenom_1} ${c.leaderTrouve.nom_1}` : '  → aucun leader'}`)
 if (sautes.length) {
   console.log(`\n⚠️  Sautés (${sautes.length}) — rien n'a été écrasé :`)
   for (const s of sautes) console.log(`   • ligne ${s.ligne}  ${s.nom}  #${s.numero ?? '?'}  → ${s.raison}`)

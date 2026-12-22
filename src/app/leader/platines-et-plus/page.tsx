@@ -9,6 +9,7 @@ import { ordonnerLeaders } from '@/lib/reconnaissances'
 import { entreesDesLeadersDuHaut } from '@/lib/reconnaissancesServeur'
 import { getT } from '@/i18n/serveur'
 import { lireReglage, REGLAGE_CO_PCI } from '@/lib/reglages'
+import { idsDuGroupe, parLots } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -35,40 +36,43 @@ export default async function PlatinesEtPlusPage() {
   // Interrupteur de l'admin : les leaders peuvent ajouter ou modifier le co-PCI (l'admin peut toujours)
   const coPciModifiable = compte?.role === 'admin' || await lireReglage(REGLAGE_CO_PCI)
 
-  const { data: groupeIds } = await supabaseAdmin
-    .rpc('get_groupe_ids', { leader_uuid: user.id })
-
-  const idsGroupe = (groupeIds ?? []).map((r: { compte_id: string }) => r.compte_id)
+  // Tout le groupe, par paquets (un gros groupe dépasse 1000 personnes)
+  const idsGroupe = await idsDuGroupe(supabaseAdmin, user.id)
   const idsPourBillets = [...new Set([user.id, ...idsGroupe])]
 
   const { data: membres } = idsGroupe.length > 0
-    ? await supabaseAdmin
+    ? await parLots(idsGroupe, lot => supabaseAdmin
         .from('comptes')
         .select('id, prenom_1, nom_1, prenom_2, nom_2, courriel, telephone, ville, province, pays, numero_amway, periode_sf_fin, statut, role, leader_id, groupe, acces_leadership')
-        .in('id', idsGroupe)
-        .order('nom_1', { ascending: true })
+        .in('id', lot)
+        .order('id'))
     : { data: [] }
+  // Les paquets arrivent dans le désordre : tri par nom ici
+  membres.sort((a: any, b: any) => (a.nom_1 ?? '').localeCompare(b.nom_1 ?? '', 'fr'))
 
   const leadersGroupe = (membres ?? []).filter((m: any) => m.role === 'leader')
   // Les demandes refusées ne font pas partie du groupe
   const pcis = (membres ?? []).filter((m: any) => (m.role === 'pci' || m.role === 'leader') && m.statut !== 'refuse')
 
   const { data: billets } = idsPourBillets.length > 0
-    ? await supabaseAdmin
+    ? await parLots(idsPourBillets, lot => supabaseAdmin
         .from('billets')
         .select('*, evenements(nom, date_debut, date_fin, a_banquet, villes:evenement_villes(id, nom_ville, ordre)), ville_prevue:evenement_villes!billets_ville_prevue_id_fkey(nom_ville)')
-        .in('compte_id', idsPourBillets)
-        .order('created_at', { ascending: false })
+        .in('compte_id', lot)
+        .order('id'))
     : { data: [] }
+  // Plus récents d'abord (les paquets arrivent dans le désordre)
+  billets.sort((a: any, b: any) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
 
   // Charger les banquets achetés pour les billets du groupe
   const billetIds = (billets ?? []).map((b: any) => b.id)
   const { data: banquetsAchetes } = billetIds.length > 0
-    ? await supabaseAdmin
+    ? await parLots(billetIds, lot => supabaseAdmin
         .from('billets_banquets')
-        .select('billet_id, banquet_id, nom_pci')
-        .in('billet_id', billetIds)
+        .select('id, billet_id, banquet_id, nom_pci')
+        .in('billet_id', lot)
         .neq('statut', 'rembourse')
+        .order('id'))
     : { data: [] }
 
   // Reconnaissances : conférences actives (et celles des 12 derniers mois, en lecture seule)

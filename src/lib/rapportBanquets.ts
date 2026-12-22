@@ -1,6 +1,7 @@
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { formaterAllergies } from '@/lib/allergies'
 import { correspondGroupe, libelleFiltreGroupe } from '@/lib/groupes'
+import { parLots, toutesLesLignes } from '@/lib/paquets'
 
 // Données du Rapport banquets — partagées entre la page imprimable et l'envoi par courriel
 // (côté serveur seulement : utilise la clé service_role)
@@ -46,24 +47,26 @@ export async function chargerRapportBanquets({ evenementId, leaderId, filtreBanq
     .in('statut', ['actif', 'inactif'])
     .order('nom_1', { ascending: true })
 
-  let billetsQuery = supabaseAdmin
+  // Requête refaite à chaque paquet de 1000 (voir lib/paquets)
+  let filtrerEvenements = (q: any) => q
+  const requeteBillets = () => filtrerEvenements(supabaseAdmin
     .from('billets')
     .select('*, evenements(id, nom, a_banquet), comptes!billets_compte_id_fkey(prenom_1, nom_1, courriel, leader_id, groupe)')
-    .neq('statut', 'rembourse')
+    .neq('statut', 'rembourse'))
 
   if (evenementId) {
-    billetsQuery = billetsQuery.eq('evenement_id', evenementId)
+    filtrerEvenements = q => q.eq('evenement_id', evenementId)
   } else {
     const { data: evIds } = await supabaseAdmin.from('evenements').select('id').eq('a_banquet', true)
     const ids = (evIds ?? []).map((e: any) => e.id)
-    if (ids.length > 0) billetsQuery = billetsQuery.in('evenement_id', ids)
+    if (ids.length > 0) filtrerEvenements = q => q.in('evenement_id', ids)
   }
 
-  const { data: billets } = await billetsQuery.order('created_at', { ascending: false })
+  const { data: billets } = await toutesLesLignes(() => requeteBillets().order('created_at', { ascending: false }).order('id'))
 
   const billetIds = (billets ?? []).map((b: any) => b.id)
   const { data: banquetsAchetes } = billetIds.length > 0
-    ? await supabaseAdmin.from('billets_banquets').select('*').in('billet_id', billetIds).neq('statut', 'rembourse')
+    ? await parLots(billetIds, lot => supabaseAdmin.from('billets_banquets').select('*').in('billet_id', lot).neq('statut', 'rembourse').order('id'))
     : { data: [] }
 
   let billetsFiltres = billets ?? []

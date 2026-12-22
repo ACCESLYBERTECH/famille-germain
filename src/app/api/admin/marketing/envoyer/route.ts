@@ -4,6 +4,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { envoyerPromoEvenement } from '@/lib/email'
 import { estAdminOuDeveloppeur } from '@/lib/acces'
 import { peutVoirEvenement } from '@/lib/leadership'
+import { toutesLesLignes } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -34,12 +35,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Événement introuvable' }, { status: 404 })
     }
 
-    const { data: destinatairesBruts, error: erreurDestinataires } = await supabaseAdmin
+    // Par paquets de 1000 : sinon seulement les 1000 premiers recevraient le courriel
+    const { data: destinatairesBruts, error: erreurDestinataires } = await toutesLesLignes<{ prenom_1: string | null; courriel: string | null; role: string; acces_leadership: boolean | null; langue: string | null }>(() => supabaseAdmin
       .from('comptes')
-      .select('prenom_1, courriel, role, acces_leadership, langue')
+      .select('id, prenom_1, courriel, role, acces_leadership, langue')
       .eq('statut', 'actif')
       .eq('consentement_communications', true)
       .in('role', ['pci', 'leader'])
+      .order('id'))
 
     if (erreurDestinataires) {
       return NextResponse.json({ error: erreurDestinataires.message }, { status: 500 })
@@ -97,4 +100,4 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}

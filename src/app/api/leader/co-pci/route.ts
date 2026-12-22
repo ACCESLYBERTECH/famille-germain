@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { getT } from '@/i18n/serveur'
 import { lireReglage, REGLAGE_CO_PCI } from '@/lib/reglages'
+import { idsDuGroupe } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -40,8 +41,7 @@ export async function POST(request: Request) {
     }
 
     if (!estAdmin) {
-      const { data: groupeIds } = await supabaseAdmin.rpc('get_groupe_ids', { leader_uuid: user.id })
-      const permis = new Set((groupeIds ?? []).map((r: { compte_id: string }) => r.compte_id))
+      const permis = new Set(await idsDuGroupe(supabaseAdmin, user.id))
       if (!permis.has(id)) return NextResponse.json({ error: te.horsOrganisation }, { status: 403 })
     }
 

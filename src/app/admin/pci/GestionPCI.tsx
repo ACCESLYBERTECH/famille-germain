@@ -11,6 +11,7 @@ interface Props {
   pciEnAttente: Compte[]
   pciActifs: Compte[]
   pciInactifs: Compte[]
+  pciRefuses?: Compte[]
   leaders: { id: string; prenom_1: string; nom_1: string; statut?: string }[]
   roleUtilisateur?: string
   nomsComptes?: Record<string, string>
@@ -29,7 +30,7 @@ const formVide = {
   groupe: '', mot_de_passe: '',
 }
 
-export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leaders, roleUtilisateur, nomsComptes = {} }: Props) {
+export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, pciRefuses = [], leaders, roleUtilisateur, nomsComptes = {} }: Props) {
   // « Co-PCI modifié par X le … » (trace des modifications par les leaders ou l'admin)
   const traceCoPci = (pci: any) => pci.co_pci_modifie_le
     ? `Co-PCI modifié par ${nomsComptes[pci.co_pci_modifie_par] ?? 'un compte retiré'} le ${new Date(pci.co_pci_modifie_le).toLocaleDateString('fr-CA', { timeZone: 'America/Toronto', day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -50,6 +51,9 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
   const [formAjout, setFormAjout] = useState<any>(formVide)
   const [ajoutChargement, setAjoutChargement] = useState(false)
   const [ajoutErreur, setAjoutErreur] = useState('')
+  const [refusesOuverts, setRefusesOuverts] = useState(false)
+  const [aEffacer, setAEffacer] = useState<Compte | null>(null)
+  const [erreurEffacer, setErreurEffacer] = useState('')
   const router = useRouter()
   const supabase = createClient()
 
@@ -97,7 +101,7 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
 
   async function approuver(id: string) {
     setChargement(id)
-    const pci = pciEnAttente.find(p => p.id === id)
+    const pci = pciEnAttente.find(p => p.id === id) ?? pciRefuses.find(p => p.id === id)
     const debut = pci?.date_inscription_amway ? new Date(pci.date_inscription_amway) : new Date()
     const fin = new Date(debut)
     fin.setFullYear(fin.getFullYear() + 1)
@@ -121,9 +125,27 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
   }
 
   async function refuser(id: string) {
+    const pci = pciEnAttente.find(p => p.id === id)
+    if (!confirm(`Refuser la demande de ${pci?.prenom_1 ?? ''} ${pci?.nom_1 ?? ''}?\n\nLa personne ne pourra plus se connecter. Vous la retrouverez dans « PCI refusés » au bas de la page.`)) return
     setChargement(id)
     await supabase.from('comptes').update({ statut: 'refuse' }).eq('id', id)
     setChargement(null)
+    router.refresh()
+  }
+
+  async function effacerDemande() {
+    if (!aEffacer) return
+    setChargement(aEffacer.id)
+    setErreurEffacer('')
+    const res = await fetch('/api/admin/effacer-demande', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: aEffacer.id }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setChargement(null)
+    if (!res.ok) { setErreurEffacer(data.error ?? 'Erreur lors de l\'effacement'); return }
+    setAEffacer(null)
     router.refresh()
   }
 
@@ -372,6 +394,66 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
           </div>
         )}
       </div>
+
+      {/* PCI REFUSÉS — repliée par défaut */}
+      {pciRefuses.length > 0 && (
+        <div className="bg-white rounded-2xl shadow mt-6">
+          <button onClick={() => setRefusesOuverts(o => !o)} className="w-full p-4 flex items-center justify-between text-left">
+            <span className="flex items-center gap-2 font-semibold" style={{ color: '#1A2535' }}>
+              <span style={{ color: '#999999' }}>{refusesOuverts ? '▾' : '▸'}</span>
+              PCI refusés
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ backgroundColor: '#FDECEA', color: '#C62828' }}>{pciRefuses.length}</span>
+            </span>
+            <span className="text-xs" style={{ color: '#999999' }}>{refusesOuverts ? 'Replier' : 'Afficher'}</span>
+          </button>
+          {refusesOuverts && (
+            <div className="border-t" style={{ borderColor: '#E0E0E0' }}>
+              <p className="px-4 pt-3 text-xs" style={{ color: '#666666' }}>
+                Ces personnes ne peuvent ni se connecter ni se réinscrire tant que leur demande existe.
+              </p>
+              {pciRefuses.map(pci => (
+                <div key={pci.id} className="p-4 border-b last:border-b-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: '#E0E0E0' }}>
+                  <div className="flex-1">
+                    <p className="font-semibold" style={{ color: '#1A2535' }}>
+                      {pci.prenom_1} {pci.nom_1}
+                      {pci.prenom_2 && <span className="text-sm font-normal ml-2" style={{ color: '#666666' }}>+ {pci.prenom_2} {pci.nom_2}</span>}
+                    </p>
+                    <p className="text-sm" style={{ color: '#666666' }}>{pci.courriel}{pci.numero_amway ? ` · #${pci.numero_amway}` : ''}</p>
+                    <p className="text-xs mt-0.5" style={{ color: '#999999' }}>Demande du {new Date(pci.created_at).toLocaleDateString('fr-CA')}</p>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <button onClick={() => approuver(pci.id)} disabled={chargement === pci.id} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ border: '1px solid #4CAF7D', color: '#2E7D32' }}>
+                      {chargement === pci.id ? '...' : '✓ Approuver'}
+                    </button>
+                    <button onClick={() => { setErreurEffacer(''); setAEffacer(pci) }} disabled={chargement === pci.id} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ border: '1px solid #E57373', color: '#C62828' }}>
+                      🗑 Effacer la demande
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Confirmation : effacer une demande refusée */}
+      {aEffacer && (
+        <div className="fixed inset-0 flex items-center justify-center z-50 p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h2 className="text-lg font-bold mb-2" style={{ color: '#1A2535' }}>Effacer la demande de {aEffacer.prenom_1} {aEffacer.nom_1}?</h2>
+            <p className="text-sm mb-4" style={{ color: '#666666' }}>
+              Son compte et son accès seront supprimés définitivement. Elle pourra se réinscrire avec le même courriel et le même numéro de PCI.
+            </p>
+            {erreurEffacer && <p className="text-sm mb-3" style={{ color: '#C62828' }}>{erreurEffacer}</p>}
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setAEffacer(null)} disabled={chargement === aEffacer.id} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#F5F3EE', color: '#666666' }}>Annuler</button>
+              <button onClick={effacerDemande} disabled={chargement === aEffacer.id} className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: '#E57373' }}>
+                {chargement === aEffacer.id ? '...' : 'Oui, effacer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal ajout PCI */}
       {modalAjout && (
@@ -728,4 +810,4 @@ export default function GestionPCI({ pciEnAttente, pciActifs, pciInactifs, leade
       )}
     </div>
   )
-}
+}

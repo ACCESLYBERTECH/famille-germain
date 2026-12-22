@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import NonAccessibleDeveloppeur from '@/components/NonAccessibleDeveloppeur'
 import GestionBanquets from './GestionBanquets'
+import { parLots, toutesLesLignes } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -44,23 +45,25 @@ export default async function AdminBanquetsPage() {
   const evenementIds = (evenements ?? []).map((e: any) => e.id)
 
   const { data: billets } = evenementIds.length > 0
-    ? await supabaseAdmin
+    ? await toutesLesLignes(() => supabaseAdmin
         .from('billets')
         .select('*, evenements(nom, a_banquet), comptes!billets_compte_id_fkey(prenom_1, nom_1, courriel, leader_id, groupe)')
         .in('evenement_id', evenementIds)
         .neq('statut', 'rembourse')
         .order('created_at', { ascending: false })
+        .order('id'))
     : { data: [] }
 
   // Tous les banquets achetés séparément (sans frais)
   const billetIds = (billets ?? []).map((b: any) => b.id)
 
   const { data: banquetsAchetes } = billetIds.length > 0
-    ? await supabaseAdmin
+    ? await parLots(billetIds, lot => supabaseAdmin
         .from('billets_banquets')
         .select('*')
-        .in('billet_id', billetIds)
+        .in('billet_id', lot)
         .neq('statut', 'rembourse')
+        .order('id'))
     : { data: [] }
 
   return (
@@ -77,4 +80,4 @@ export default async function AdminBanquetsPage() {
       </div>
     </div>
   )
-}
+}

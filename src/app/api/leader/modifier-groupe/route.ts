@@ -3,6 +3,7 @@ import { getT } from '@/i18n/serveur'
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { cleGroupe } from '@/lib/groupes'
+import { parLots } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -38,10 +39,11 @@ export async function POST(request: Request) {
     }
 
     if (!estAdmin) {
-      const { data: proprietaires } = await supabaseAdmin
+      const { data: proprietaires } = await parLots<{ id: string; leader_id: string | null }>(ids, lot => supabaseAdmin
         .from('comptes')
         .select('id, leader_id')
-        .in('id', ids)
+        .in('id', lot)
+        .order('id'))
       const tousAMoi = (proprietaires ?? []).length === ids.length &&
         (proprietaires ?? []).every((p: { leader_id: string | null }) => p.leader_id === user.id)
       if (!tousAMoi) {
@@ -49,12 +51,13 @@ export async function POST(request: Request) {
       }
     }
 
-    const { error } = await supabaseAdmin
-      .from('comptes')
-      .update({ groupe: groupe || null })
-      .in('id', ids)
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    for (let i = 0; i < ids.length; i += 300) {
+      const { error } = await supabaseAdmin
+        .from('comptes')
+        .update({ groupe: groupe || null })
+        .in('id', ids.slice(i, i + 300))
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
 
     return NextResponse.json({ success: true, groupe: groupe || null, nombre: ids.length })
   } catch (error: any) {

@@ -61,6 +61,7 @@ export default async function Home() {
         .from('billets')
         .select('statut, mode_participation, est_sans_frais, prix_paye, evenements(date_debut, date_fin)')
         .neq('statut', 'rembourse')
+        .order('id')
         .range(debut, debut + 999)
       const lot = (data ?? []) as unknown as LigneBillet[]
       billetsValides.push(...lot)

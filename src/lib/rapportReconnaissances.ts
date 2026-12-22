@@ -1,6 +1,7 @@
 // Rapport des reconnaissances d'une conférence (admin) et contenu de la feuille de scène
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { cleNumero, type TypeReconnaissance, type VilleEvenement } from '@/lib/reconnaissances'
+import { parLots } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -59,7 +60,7 @@ export async function chargerRapport(evenementId: string): Promise<RapportReconn
 
   const idsLeaders = Array.from(new Set([...(virtuelBrut ?? []).map(v => v.leader_id), ...(surPlaceBrut ?? []).map(l => l.leader_id)]))
   const { data: leaders } = idsLeaders.length > 0
-    ? await supabaseAdmin.from('comptes').select('id, prenom_1, nom_1').in('id', idsLeaders)
+    ? await parLots<{ id: string; prenom_1: string; nom_1: string }>(idsLeaders, lot => supabaseAdmin.from('comptes').select('id, prenom_1, nom_1').in('id', lot).order('id'))
     : { data: [] as { id: string; prenom_1: string; nom_1: string }[] }
   const nomLeader = (id: string) => { const l = (leaders ?? []).find(x => x.id === id); return l ? `${l.prenom_1} ${l.nom_1}` : '?' }
 
@@ -68,8 +69,8 @@ export async function chargerRapport(evenementId: string): Promise<RapportReconn
   const idsComptes = Array.from(new Set((virtuelBrut ?? []).map(v => v.compte_id).filter(Boolean))) as string[]
   const numerosBruts = Array.from(new Set((virtuelBrut ?? []).filter(v => !v.compte_id && v.numero_amway).map(v => v.numero_amway as string)))
   const [{ data: parId }, { data: parNumeroPCI }] = await Promise.all([
-    idsComptes.length > 0 ? supabaseAdmin.from('comptes').select('id, numero_amway, leader_id').in('id', idsComptes) : Promise.resolve({ data: [] as any[] }),
-    numerosBruts.length > 0 ? supabaseAdmin.from('comptes').select('id, numero_amway, leader_id').in('numero_amway', numerosBruts) : Promise.resolve({ data: [] as any[] }),
+    idsComptes.length > 0 ? parLots(idsComptes, lot => supabaseAdmin.from('comptes').select('id, numero_amway, leader_id').in('id', lot).order('id')) : Promise.resolve({ data: [] as any[] }),
+    numerosBruts.length > 0 ? parLots(numerosBruts, lot => supabaseAdmin.from('comptes').select('id, numero_amway, leader_id').in('numero_amway', lot).order('id')) : Promise.resolve({ data: [] as any[] }),
   ])
   const fiches = [...(parId ?? []), ...(parNumeroPCI ?? [])] as { id: string; numero_amway: string | null; leader_id: string | null }[]
   const ficheDe = (v: { compte_id: string | null; numero_amway: string | null }) =>
@@ -80,7 +81,7 @@ export async function chargerRapport(evenementId: string): Promise<RapportReconn
     ...(virtuelBrut ?? []).map(v => v.leader_id),
   ]))
   const { data: leadersFiche } = idsLeadersFiche.length > 0
-    ? await supabaseAdmin.from('comptes').select('id, prenom_1, nom_1, prenom_2, nom_2').in('id', idsLeadersFiche)
+    ? await parLots(idsLeadersFiche, lot => supabaseAdmin.from('comptes').select('id, prenom_1, nom_1, prenom_2, nom_2').in('id', lot).order('id'))
     : { data: [] as any[] }
   const texteLeaders = (id: string | null | undefined) => {
     const l = (leadersFiche ?? []).find((x: any) => x.id === id)

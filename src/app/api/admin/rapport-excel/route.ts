@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import * as XLSX from 'xlsx'
+import { toutesLesLignes } from '@/lib/paquets'
 
 const supabaseAdmin = createAdminClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -27,11 +28,12 @@ export async function POST(request: Request) {
     }
 
     // Récupérer les billets de l'événement
-    const { data: billets } = await supabaseAdmin
+    const { data: billets } = await toutesLesLignes<any>(() => supabaseAdmin
       .from('billets')
       .select('*, evenements(nom), comptes!billets_compte_id_fkey(numero_amway)')
       .eq('evenement_id', evenement_id)
       .order('created_at', { ascending: true })
+      .order('id'))
 
     if (!billets || billets.length === 0) {
       return NextResponse.json({ error: 'Aucun billet pour cet événement' }, { status: 400 })
@@ -98,4 +100,4 @@ export async function POST(request: Request) {
     console.error('Erreur rapport Excel:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-}
+}
